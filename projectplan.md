@@ -10,6 +10,10 @@ All detailed project plans live in `ai-contexts/project-plans/`.
 
 | ID | Title | File | Status |
 |----|-------|------|--------|
+| MBM-372 | Expense account history: 📅 date range, Group and Reset first, search last | [view](ai-contexts/project-plans/review/projectplan-MBM-372-expense-history-filter-order-2026-11-29.md) | 🛠️ built, awaiting rebuild |
+| MBM-371 | Inventory alerts: Acknowledge works (new acknowledgements table, re-alerts after restock) | [view](ai-contexts/project-plans/review/projectplan-MBM-371-inventory-alert-acknowledge-2026-11-29.md) | 🛠️ built, migration applied on workstation DB |
+| MBM-370 | Clothing Analytics: build Size, Colour, Seasonal, Brand, Markdown, Sustainability reports | [view](ai-contexts/project-plans/review/projectplan-MBM-370-clothing-analytics-reports-2026-11-29.md) | 🛠️ built, awaiting rebuild |
+| MBM-369 | Stock Movements: search box, item thumbnails, real names instead of "Unknown Product" for inventory-item movements; Low stock sold from one day opens on 7 days | [view](ai-contexts/project-plans/review/projectplan-MBM-369-stock-movements-search-thumbnails-2026-11-29.md) | 🛠️ built, awaiting rebuild |
 | MBM-368 | Report back links go where you came from: Item Sales / Low Stock Sold use BackLink; report "← Back" buttons follow the tab trail, not browser history (no circular Back) | [view](ai-contexts/project-plans/review/projectplan-MBM-368-report-back-links-follow-trail-2026-11-28.md) | 🧪 built, on workstation for testing |
 | MBM-367 | Inventory tabs: pagination on Stock Movements, Low Stock & Alerts, Transfer History; standard date range picker on Stock Movements | [view](ai-contexts/project-plans/review/projectplan-MBM-367-inventory-tabs-pagination-date-range-2026-11-28.md) | 🧪 built, on workstation for testing |
 | MBM-366 | False "Update required" bar: one missed R710 agent probe no longer counts as not running (3 misses in a row; 5 s timeout) | [view](ai-contexts/project-plans/review/projectplan-MBM-366-false-update-required-bar-2026-11-28.md) | 🧪 built, on workstation for testing |

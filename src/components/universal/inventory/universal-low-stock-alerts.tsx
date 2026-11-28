@@ -7,6 +7,14 @@ import { usePageSize, PAGE_SIZE_OPTIONS } from '@/hooks/use-page-size-preference
 // MBM-367: every alert is loaded (up to this many) and paged here
 const FETCH_CAP = 2000
 
+// MBM-369: item thumbnail where one exists; a plain box otherwise
+function Thumb({ url }: { url?: string | null }) {
+  const [broken, setBroken] = useState(false)
+  if (!url || broken) return <div className="w-10 h-10 shrink-0 rounded bg-gray-100 dark:bg-gray-700 flex items-center justify-center text-gray-400">📦</div>
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={url} alt="" loading="lazy" onError={() => setBroken(true)} className="w-10 h-10 shrink-0 rounded object-cover bg-gray-100 dark:bg-gray-700" />
+}
+
 interface LowStockAlert {
   id: string
   businessId: string
@@ -15,6 +23,7 @@ interface LowStockAlert {
   itemId: string
   itemName: string
   itemSku: string
+  thumbnailUrl?: string | null
   category: string
   currentStock: number
   threshold?: number
@@ -72,7 +81,8 @@ export function UniversalLowStockAlerts({
   const [categoryFilter, setCategoryFilter] = useState<string>('')
   const [page, setPage] = useState(1)
   const { pageSize, setPageSize, isOverridden: pageSizeOverridden, resetToDefault: resetPageSize } = usePageSize()
-  useEffect(() => { setPage(1) }, [alertTypeFilter, priorityFilter, acknowledgedFilter, categoryFilter])
+  const [search, setSearch] = useState('') // MBM-369
+  useEffect(() => { setPage(1) }, [alertTypeFilter, priorityFilter, acknowledgedFilter, categoryFilter, search])
 
   // Fetch alerts
   const fetchAlerts = async () => {
@@ -206,9 +216,13 @@ export function UniversalLowStockAlerts({
   }
 
   const summary = calculateSummary()
-  const totalPages = Math.max(1, Math.ceil(alerts.length / pageSize))
+  const q = search.trim().toLowerCase()
+  const shown = q
+    ? alerts.filter(a => [a.itemName, a.itemSku, a.category].some(v => (v || '').toLowerCase().includes(q)))
+    : alerts
+  const totalPages = Math.max(1, Math.ceil(shown.length / pageSize))
   const currentPage = Math.min(page, totalPages)
-  const pageAlerts = alerts.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+  const pageAlerts = shown.slice((currentPage - 1) * pageSize, currentPage * pageSize)
 
   if (loading) {
     return (
@@ -300,6 +314,14 @@ export function UniversalLowStockAlerts({
           </select>
 
           <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="🔍 Search item or SKU..."
+            className="input-field text-sm w-full sm:w-56"
+          />
+
+          <input
             type="text"
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
@@ -372,6 +394,8 @@ export function UniversalLowStockAlerts({
                   {getAlertIcon(alert.alertType)}
                 </div>
 
+                <Thumb url={alert.thumbnailUrl} />
+
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1 flex-wrap">
                     <span className="font-medium text-primary truncate">{alert.itemName}</span>
@@ -440,7 +464,7 @@ export function UniversalLowStockAlerts({
           </div>
         ))}
 
-        {alerts.length === 0 && (
+        {shown.length === 0 && (
           <div className="text-center py-12">
             <div className="text-4xl mb-4">✅</div>
             <h3 className="text-lg font-medium text-primary mb-2">All clear!</h3>
@@ -455,11 +479,11 @@ export function UniversalLowStockAlerts({
       </div>
 
       {/* MBM-367: pages, in the Items format */}
-      {alerts.length > 0 && (
+      {shown.length > 0 && (
         <Pagination
           currentPage={currentPage}
           totalPages={totalPages}
-          totalItems={alerts.length}
+          totalItems={shown.length}
           pageSize={pageSize}
           onPageChange={setPage}
           pageSizeOptions={PAGE_SIZE_OPTIONS}

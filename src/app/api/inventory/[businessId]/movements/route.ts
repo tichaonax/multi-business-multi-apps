@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { getServerUser } from '@/lib/get-server-user'
 
 interface StockMovement {
+  thumbnailUrl?: string | null // MBM-369
   id: string
   businessId: string
   itemId: string
@@ -36,6 +37,16 @@ interface StockMovement {
 }
 
 
+
+// MBM-369: a product's main image (as the inventory list and reports use) —
+// the smaller thumbnail when one was made, else the image itself
+const MAIN_IMAGE = {
+  orderBy: [{ isPrimary: 'desc' as const }, { sortOrder: 'asc' as const }],
+  take: 1,
+  select: { images: { select: { id: true, thumbnailImageId: true } } },
+}
+const imageUrl = (img?: { id: string; thumbnailImageId: string | null } | null) =>
+  img ? `/api/images/${img.thumbnailImageId || img.id}` : null
 
 export async function GET(
   request: NextRequest,
@@ -105,10 +116,16 @@ export async function GET(
     const movements = await prisma.businessStockMovements.findMany({
       where,
       include: {
+        // MBM-369: most movements (sales of inventory items) have no variant —
+        // the name and image come from the product or the inventory item
         product_variants: {
           include: {
-            business_products: true
+            business_products: { include: { product_images: MAIN_IMAGE } }
           }
+        },
+        business_products: { include: { product_images: MAIN_IMAGE } },
+        barcode_inventory_items: {
+          select: { name: true, sku: true, barcodeData: true, image: { select: { id: true, thumbnailImageId: true } } }
         },
         employees: true
       },
@@ -124,13 +141,16 @@ export async function GET(
     const transformedMovements: StockMovement[] = movements.map(movement => {
       const attributes = movement.attributes as any
       const scannedBarcode = attributes?.scannedBarcode
+      const product = movement.product_variants?.business_products || movement.business_products
+      const invItem = movement.barcode_inventory_items
 
       return {
         id: movement.id,
         businessId: movement.businessId,
         itemId: movement.productVariantId ?? '',
-        itemName: movement.product_variants?.business_products?.name || 'Unknown Product',
-        itemSku: movement.product_variants?.sku || 'Unknown SKU',
+        itemName: product?.name || invItem?.name || 'Unknown Product',
+        itemSku: movement.product_variants?.sku || (product as any)?.sku || invItem?.sku || invItem?.barcodeData || '',
+        thumbnailUrl: imageUrl(product?.product_images?.[0]?.images) || imageUrl(invItem?.image),
         movementType: movement.movementType.toLowerCase() as any,
         quantity: Number(movement.quantity),
         unit: 'units', // Default unit

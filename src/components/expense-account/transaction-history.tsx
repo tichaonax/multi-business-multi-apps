@@ -989,9 +989,10 @@ export function TransactionHistory({ accountId, defaultType = '', defaultSortOrd
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow">
       <div ref={filtersRef} className="sticky top-14 sm:top-16 z-20 bg-white dark:bg-gray-800 px-3 py-2.5 border-b border-gray-200 dark:border-gray-600 rounded-t-lg">
 
-        {/* Row 1: Search + Reset */}
+        {/* Row 1 (MBM-372): 📅 dates, Group, Reset first — next to the date
+            pills that open under them — and the search box last */}
         <div className="flex gap-2 mb-2">
-          <div className="relative flex-1">
+          <div className="relative flex-1 order-4">
             <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
@@ -1018,7 +1019,7 @@ export function TransactionHistory({ accountId, defaultType = '', defaultSortOrd
             value={groupBy === 'auto' ? resolvedGroupBy : (groupBy ?? '')}
             onChange={e => changeGroupBy(e.target.value)}
             title="Group the transactions"
-            className={`px-2 py-1.5 text-sm font-medium rounded-md border whitespace-nowrap ${groupBy
+            className={`order-2 px-2 py-1.5 text-sm font-medium rounded-md border whitespace-nowrap ${groupBy
               ? 'text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950 border-blue-300 dark:border-blue-700'
               : 'text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 border-gray-300 dark:border-gray-600'}`}
           >
@@ -1027,7 +1028,8 @@ export function TransactionHistory({ accountId, defaultType = '', defaultSortOrd
           <button
             type="button"
             onClick={() => setFiltersOpen(v => !v)}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md border whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+            title="Date range and more filters"
+            className={`order-1 px-3 py-1.5 text-xs font-medium rounded-md border whitespace-nowrap transition-colors flex items-center gap-1.5 ${
               hasActiveFilters
                 ? 'text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-900/30 border-blue-300 dark:border-blue-700'
                 : 'text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 border-gray-300 dark:border-gray-600 hover:bg-gray-200 dark:hover:bg-gray-600'
@@ -1046,7 +1048,7 @@ export function TransactionHistory({ accountId, defaultType = '', defaultSortOrd
           </button>
           <button
             onClick={handleReset}
-            className="px-3 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md hover:bg-gray-200 dark:hover:bg-gray-600 whitespace-nowrap"
+            className="order-3 px-3 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md hover:bg-gray-200 dark:hover:bg-gray-600 whitespace-nowrap"
           >
             ↺ Reset
           </button>

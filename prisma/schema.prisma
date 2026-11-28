@@ -560,6 +560,7 @@ model Businesses {
   display_product_configs                                                  DisplayProductConfig[]
   display_global_settings                                                  DisplayGlobalSettings?
   product_promotions                                                       ProductPromotions[]
+  inventory_alert_acknowledgements                                         InventoryAlertAcknowledgements[]
   customer_display_sessions                                                CustomerDisplaySession[]
   customer_laybys                                                          CustomerLayby[]
   customer_rewards                                                         CustomerRewards[]
@@ -9419,6 +9420,23 @@ model FarmCameraAlerts {
 }
 
 // MBM-340: cameras a person paused (🔕) in MBM; their findings are dropped
+// MBM-371: an inventory alert someone acknowledged. Alerts are worked out
+// live from stock; alertKey is the alert's id (e.g. alert-<variantId>-low-stock).
+// It only counts while stock hasn't risen above stockAtAck (restocked → alerts again).
+model InventoryAlertAcknowledgements {
+  id             String   @id @default(uuid())
+  businessId     String
+  alertKey       String
+  stockAtAck     Int
+  acknowledgedBy String
+  acknowledgedAt DateTime @default(now())
+
+  businesses Businesses @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, alertKey])
+  @@map("inventory_alert_acknowledgements")
+}
+
 model FarmCameraAlertPauses {
   id       String   @id @default(uuid())
   userId   String

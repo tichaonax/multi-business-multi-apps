@@ -10,6 +10,7 @@ interface InventoryAlert {
   itemId: string
   itemName: string
   itemSku: string
+  thumbnailUrl?: string | null // MBM-369
   category: string
   currentStock: number
   threshold?: number
@@ -26,6 +27,15 @@ interface InventoryAlert {
   updatedAt: string
 }
 
+
+// MBM-369: a product's main image, the smaller thumbnail when one was made
+const MAIN_IMAGE = {
+  orderBy: [{ isPrimary: 'desc' as const }, { sortOrder: 'asc' as const }],
+  take: 1,
+  select: { images: { select: { id: true, thumbnailImageId: true } } },
+}
+const imageUrl = (img?: { id: string; thumbnailImageId: string | null } | null) =>
+  img ? `/api/images/${img.thumbnailImageId || img.id}` : null
 
 export async function GET(
   request: NextRequest,
@@ -64,6 +74,7 @@ export async function GET(
         },
         include: {
           product_variants: true,
+          product_images: MAIN_IMAGE,
           business_categories: {
             select: { name: true }
           }
@@ -87,6 +98,7 @@ export async function GET(
               itemId: product.id,
               itemName: product.name,
               itemSku: variant.sku || product.sku || '',
+              thumbnailUrl: imageUrl(product.product_images?.[0]?.images),
               category: product.business_categories?.name || 'Uncategorized',
               currentStock: stockQuantity,
               threshold: reorderLevel,
@@ -109,6 +121,7 @@ export async function GET(
               itemId: product.id,
               itemName: product.name,
               itemSku: variant.sku || product.sku || '',
+              thumbnailUrl: imageUrl(product.product_images?.[0]?.images),
               category: product.business_categories?.name || 'Uncategorized',
               currentStock: stockQuantity,
               threshold: reorderLevel,
@@ -126,6 +139,28 @@ export async function GET(
     } catch (dbError) {
       console.error('Database query failed for alerts:', dbError)
       alerts = []
+    }
+
+    // MBM-371: acknowledged — while stock is no higher than when acknowledged
+    // (restocked since → it alerts again the next time it runs low)
+    if (alerts.length) {
+      const acks = await prisma.inventoryAlertAcknowledgements.findMany({
+        where: { businessId, alertKey: { in: alerts.map(a => a.id) } },
+      })
+      if (acks.length) {
+        const userIds = [...new Set(acks.map(a => a.acknowledgedBy))]
+        const users = await prisma.users.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } })
+        const nameOf = new Map(users.map(u => [u.id, u.name]))
+        const byKey = new Map(acks.map(a => [a.alertKey, a]))
+        for (const alert of alerts) {
+          const ack = byKey.get(alert.id)
+          if (ack && alert.currentStock <= ack.stockAtAck) {
+            alert.isAcknowledged = true
+            alert.acknowledgedBy = nameOf.get(ack.acknowledgedBy) || 'Unknown'
+            alert.acknowledgedAt = ack.acknowledgedAt.toISOString()
+          }
+        }
+      }
     }
 
     // Apply filters
@@ -277,74 +312,36 @@ export async function POST(
         )
       }
 
-      // Update alerts in mock database
-      const alerts = mockAlerts[businessId] || []
-      let acknowledgedCount = 0
+      // MBM-371: remember each acknowledgement with the stock at the time.
+      // Alert ids are alert-<variantId>-out-of-stock / alert-<variantId>-low-stock.
+      const membership = user.role === 'admin' ? true : await prisma.businessMemberships.findFirst({
+        where: { userId: user.id, businessId, isActive: true }, select: { id: true },
+      })
+      if (!membership) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-      for (const alertId of alertIds) {
-        const alertIndex = alerts.findIndex(alert => alert.id === alertId)
-        if (alertIndex !== -1) {
-          alerts[alertIndex] = {
-            ...alerts[alertIndex],
-            isAcknowledged: true,
-            acknowledgedBy: user.name || 'Unknown',
-            acknowledgedAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString()
-          }
-          acknowledgedCount++
-        }
-      }
+      const keys = [...new Set(alertIds.filter((k: unknown): k is string => typeof k === 'string' && /^alert-.+-(out-of-stock|low-stock)$/.test(k)))]
+      const variantOf = (k: string) => k.replace(/^alert-/, '').replace(/-(out-of-stock|low-stock)$/, '')
+      const variants = await prisma.productVariants.findMany({
+        where: { id: { in: keys.map(variantOf) }, business_products: { businessId } },
+        select: { id: true, stockQuantity: true },
+      })
+      const stockOf = new Map(variants.map(v => [v.id, Number(v.stockQuantity) || 0]))
+      const valid = keys.filter(k => stockOf.has(variantOf(k)))
+
+      await prisma.$transaction(valid.map(alertKey => prisma.inventoryAlertAcknowledgements.upsert({
+        where: { businessId_alertKey: { businessId, alertKey } },
+        create: { businessId, alertKey, stockAtAck: stockOf.get(variantOf(alertKey))!, acknowledgedBy: user.id },
+        update: { stockAtAck: stockOf.get(variantOf(alertKey))!, acknowledgedBy: user.id, acknowledgedAt: new Date() },
+      })))
 
       return NextResponse.json({
-        message: `${acknowledgedCount} alerts acknowledged successfully`,
-        acknowledgedCount
+        message: `${valid.length} alerts acknowledged successfully`,
+        acknowledgedCount: valid.length
       })
     }
 
-    // For creating new alerts (system-generated or manual)
-    const requiredFields = ['alertType', 'priority', 'itemId', 'itemName', 'itemSku', 'category', 'currentStock', 'unit', 'message', 'actionRequired']
-    for (const field of requiredFields) {
-      if (!body[field]) {
-        return NextResponse.json(
-          { error: `Missing required field: ${field}` },
-          { status: 400 }
-        )
-      }
-    }
-
-    // Create new alert
-    const newAlert: InventoryAlert = {
-      id: `alert-${businessId}-${Date.now()}`,
-      businessId,
-      alertType: body.alertType,
-      priority: body.priority,
-      itemId: body.itemId,
-      itemName: body.itemName,
-      itemSku: body.itemSku,
-      category: body.category,
-      currentStock: parseFloat(body.currentStock),
-      threshold: body.threshold ? parseFloat(body.threshold) : undefined,
-      unit: body.unit,
-      message: body.message,
-      actionRequired: body.actionRequired,
-      value: body.value ? parseFloat(body.value) : undefined,
-      expirationDate: body.expirationDate,
-      daysUntilExpiration: body.daysUntilExpiration ? parseInt(body.daysUntilExpiration) : undefined,
-      isAcknowledged: false,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    }
-
-    // Add to mock database
-    if (!mockAlerts[businessId]) {
-      mockAlerts[businessId] = []
-    }
-    mockAlerts[businessId].unshift(newAlert) // Add to beginning for newest first
-
-    return NextResponse.json({
-      message: 'Alert created successfully',
-      alert: newAlert
-    }, { status: 201 })
+    // Alerts are worked out from stock levels; they can't be created by hand
+    return NextResponse.json({ error: 'Unsupported action' }, { status: 400 })
 
   } catch (error) {
     console.error('Error processing inventory alert:', error)

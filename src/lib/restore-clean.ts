@@ -341,6 +341,7 @@ export const RESTORE_ORDER = [
 
   // Product Promotions (MBM-289)
   'productPromotions',       // Depends on businesses only (itemId is a polymorphic reference, no FK)
+  'inventoryAlertAcknowledgements', // MBM-371: depends on businesses only (@@unique businessId+alertKey)
 
   // Pricing exceptions & price history (MBM-296, backed up since MBM-327)
   'productPriceHistory',       // Depends on businesses + users (productRefId is polymorphic, no FK)
@@ -649,6 +650,7 @@ const UNIQUE_CONSTRAINT_FIELDS: Record<string, string | { fields: string[] }> = 
 
   // EOD Allocation Skips: unique on (businessId, allocationType, configKey, eodDate)
   'eodAllocationSkips': { fields: ['businessId', 'allocationType', 'configKey', 'eodDate'] },
+  'inventoryAlertAcknowledgements': { fields: ['businessId', 'alertKey'] }, // MBM-371
   'restaurantExpenseItems': { fields: ['businessId', 'nameKey'] },
   'restaurantExpenseTransactions': 'reference',
   'productExceptionReviews': { fields: ['businessId', 'catalogSource', 'productRefId', 'exceptionType'] },

@@ -1,6 +1,8 @@
 "use client"
 
 import { useState, useEffect, useRef, Suspense } from 'react'
+import Link from 'next/link' // MBM-370
+import { TransferHistoryPanel } from '@/components/universal/inventory/transfer-history-panel' // MBM-369
 import { BusinessTypeRedirect } from '@/components/business-type-redirect'
 import { useSearchParams } from 'next/navigation'
 import { BusinessTypeRoute } from '@/components/auth/business-type-route'
@@ -35,83 +37,6 @@ import { usePageSize, PAGE_SIZE_OPTIONS } from '@/hooks/use-page-size-preference
 
 // ── Transfer History Panel ──────────────────────────────────────────────────
 
-function TransferHistoryPanel({ businessId, businessName }: { businessId: string; businessName: string }) {
-  const [transfers, setTransfers] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
-  // MBM-367: pages, in the Items format
-  const [page, setPage] = useState(1)
-  const { pageSize, setPageSize, isOverridden: pageSizeOverridden, resetToDefault: resetPageSize } = usePageSize()
-  const totalPages = Math.max(1, Math.ceil(transfers.length / pageSize))
-  const currentPage = Math.min(page, totalPages)
-
-  useEffect(() => {
-    fetch(`/api/inventory/transfer?businessId=${businessId}`)
-      .then(r => r.json())
-      .then(data => setTransfers(data.data || []))
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [businessId])
-
-  if (loading) return <div className="p-8 text-center text-gray-500">Loading transfer history...</div>
-  if (transfers.length === 0) return <div className="p-8 text-center text-gray-500">No transfer history found for this business.</div>
-
-  return (
-    <div className="space-y-4">
-      <h3 className="text-lg font-semibold">Transfer History</h3>
-      <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
-        <table className="w-full text-sm">
-          <thead className="bg-gray-50 dark:bg-gray-700/50">
-            <tr>
-              <th className="px-4 py-3 text-left">Date</th>
-              <th className="px-4 py-3 text-left">Direction</th>
-              <th className="px-4 py-3 text-left">Other Business</th>
-              <th className="px-4 py-3 text-right">Bales</th>
-              <th className="px-4 py-3 text-right">Items</th>
-              <th className="px-4 py-3 text-right">Stock Value</th>
-              <th className="px-4 py-3 text-left">Notes</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-            {transfers.slice((currentPage - 1) * pageSize, currentPage * pageSize).map((t: any) => {
-              const isOut = t.sourceBusinessId === businessId
-              const other = isOut ? t.targetBusiness?.businessName : t.sourceBusiness?.businessName
-              const totalItems = (t.items || []).reduce((s: number, i: any) => s + i.quantity, 0)
-              const stockValue = (t.items || []).reduce((s: number, i: any) => s + i.quantity * Number(isOut ? i.sourcePrice : i.targetPrice), 0)
-              return (
-                <tr key={t.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
-                  <td className="px-4 py-3 text-gray-900 dark:text-gray-100 whitespace-nowrap">
-                    {new Date(t.transferDate || t.createdAt).toLocaleDateString()}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium ${isOut ? 'bg-orange-100 dark:bg-orange-900/30 text-orange-800 dark:text-orange-200' : 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-200'}`}>
-                      {isOut ? '↑ OUT' : '↓ IN'}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-gray-900 dark:text-gray-100">{other || '—'}</td>
-                  <td className="px-4 py-3 text-right text-gray-900 dark:text-gray-100">{(t.items || []).filter((i: any) => i.baleId).length}</td>
-                  <td className="px-4 py-3 text-right text-gray-900 dark:text-gray-100">{totalItems}</td>
-                  <td className="px-4 py-3 text-right text-gray-900 dark:text-gray-100">${stockValue.toFixed(2)}</td>
-                  <td className="px-4 py-3 text-gray-500 dark:text-gray-400 max-w-xs truncate">{t.notes || '—'}</td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
-      <Pagination
-        currentPage={currentPage}
-        totalPages={totalPages}
-        totalItems={transfers.length}
-        pageSize={pageSize}
-        onPageChange={setPage}
-        pageSizeOptions={PAGE_SIZE_OPTIONS}
-        onPageSizeChange={(n: number) => { setPageSize(n); setPage(1) }}
-        isPageSizeOverridden={pageSizeOverridden}
-        onResetPageSize={resetPageSize}
-      />
-    </div>
-  )
-}
 
 function ClothingInventoryContent() {
   const [activeTab, setActiveTab] = useState<'overview' | 'inventory' | 'bales' | 'movements' | 'alerts' | 'reports' | 'transfers'>('overview')
@@ -2013,41 +1938,41 @@ function ClothingInventoryContent() {
                         <h4 className="font-semibold mb-2 text-primary break-words">Activity Report</h4>
                         <p className="text-sm text-secondary break-words">Daily stock movements, sales & variance detection</p>
                       </button>
-                      <div className="card p-4 hover:shadow-lg cursor-pointer">
+                      <Link href="/clothing/reports/analytics/size" className="card p-4 hover:shadow-lg cursor-pointer transition-shadow text-left">
                         <div className="text-2xl mb-2">📐</div>
-                        <h4 className="font-semibold mb-2">Size Distribution Report</h4>
+                        <h4 className="font-semibold mb-2 text-primary">Size Distribution Report</h4>
                         <p className="text-sm text-secondary">Analyze size demand patterns</p>
-                      </div>
+                      </Link>
 
-                      <div className="card p-4 hover:shadow-lg cursor-pointer">
+                      <Link href="/clothing/reports/analytics/color" className="card p-4 hover:shadow-lg cursor-pointer transition-shadow text-left">
                         <div className="text-2xl mb-2">🌈</div>
-                        <h4 className="font-semibold mb-2">Color Performance</h4>
+                        <h4 className="font-semibold mb-2 text-primary">Color Performance</h4>
                         <p className="text-sm text-secondary">Best and worst selling colors</p>
-                      </div>
+                      </Link>
 
-                      <div className="card p-4 hover:shadow-lg cursor-pointer">
+                      <Link href="/clothing/reports/analytics/season" className="card p-4 hover:shadow-lg cursor-pointer transition-shadow text-left">
                         <div className="text-2xl mb-2">🌟</div>
-                        <h4 className="font-semibold mb-2">Seasonal Analysis</h4>
+                        <h4 className="font-semibold mb-2 text-primary">Seasonal Analysis</h4>
                         <p className="text-sm text-secondary">Track seasonal performance</p>
-                      </div>
+                      </Link>
 
-                      <div className="card p-4 hover:shadow-lg cursor-pointer">
+                      <Link href="/clothing/reports/analytics/brand" className="card p-4 hover:shadow-lg cursor-pointer transition-shadow text-left">
                         <div className="text-2xl mb-2">🏷️</div>
-                        <h4 className="font-semibold mb-2">Brand Performance</h4>
+                        <h4 className="font-semibold mb-2 text-primary">Brand Performance</h4>
                         <p className="text-sm text-secondary">Compare brand sales and margins</p>
-                      </div>
+                      </Link>
 
-                      <div className="card p-4 hover:shadow-lg cursor-pointer">
+                      <Link href="/clothing/reports/analytics/markdown" className="card p-4 hover:shadow-lg cursor-pointer transition-shadow text-left">
                         <div className="text-2xl mb-2">💰</div>
-                        <h4 className="font-semibold mb-2">Markdown Analysis</h4>
+                        <h4 className="font-semibold mb-2 text-primary">Markdown Analysis</h4>
                         <p className="text-sm text-secondary">Track clearance and discounts</p>
-                      </div>
+                      </Link>
 
-                      <div className="card p-4 hover:shadow-lg cursor-pointer">
+                      <Link href="/clothing/reports/analytics/sustainability" className="card p-4 hover:shadow-lg cursor-pointer transition-shadow text-left">
                         <div className="text-2xl mb-2">♻️</div>
-                        <h4 className="font-semibold mb-2">Sustainability Report</h4>
+                        <h4 className="font-semibold mb-2 text-primary">Sustainability Report</h4>
                         <p className="text-sm text-secondary">Ethical and sustainable inventory</p>
-                      </div>
+                      </Link>
                     </div>
 
                     {/* Universal stats with clothing focus */}

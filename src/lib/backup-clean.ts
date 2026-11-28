@@ -1822,6 +1822,11 @@ export async function createCleanBackup(
     where: { businessId: { in: businessIds } }
   })
 
+  // 64a. Acknowledged inventory alerts (MBM-371)
+  businessData.inventoryAlertAcknowledgements = await prisma.inventoryAlertAcknowledgements.findMany({
+    where: { businessId: { in: businessIds } }
+  })
+
   // 64b. Pricing exceptions & price history (MBM-296) — added MBM-327
   businessData.productPriceHistory = await prisma.productPriceHistory.findMany({
     where: { businessId: { in: businessIds } }
@@ -1998,7 +2003,7 @@ export async function createCleanBackup(
     // is server-specific and not backed up).
     // 6.52.0 (2026-11-15): MBM-333 comboPaymentRequestReturns.
     // 6.53.0 (2026-11-28): MBM-360 userPageVisits.
-    schemaVersion: '6.53.0',
+    schemaVersion: '6.54.0', // MBM-371: inventoryAlertAcknowledgements
     checksums: {
       businessData: businessDataChecksum,
       deviceData: deviceDataChecksum

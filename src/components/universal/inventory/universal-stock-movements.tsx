@@ -16,12 +16,21 @@ const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n
 const localStart = (ymd: string) => { const [y, m, d] = ymd.split('-').map(Number); return new Date(y, m - 1, d, 0, 0, 0, 0) }
 const localEnd = (ymd: string) => { const [y, m, d] = ymd.split('-').map(Number); return new Date(y, m - 1, d, 23, 59, 59, 999) }
 
+// MBM-369: item thumbnail where one exists; a plain box otherwise
+function Thumb({ url }: { url?: string | null }) {
+  const [broken, setBroken] = useState(false)
+  if (!url || broken) return <div className="w-10 h-10 shrink-0 rounded bg-gray-100 dark:bg-gray-700 flex items-center justify-center text-gray-400">📦</div>
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={url} alt="" loading="lazy" onError={() => setBroken(true)} className="w-10 h-10 shrink-0 rounded object-cover bg-gray-100 dark:bg-gray-700" />
+}
+
 interface StockMovement {
   id: string
   businessId: string
   itemId: string
   itemName: string
   itemSku: string
+  thumbnailUrl?: string | null
   movementType: 'receive' | 'use' | 'waste' | 'adjustment' | 'transfer' | 'return'
   quantity: number
   unit: string
@@ -75,7 +84,8 @@ export function UniversalStockMovements({
   const [page, setPage] = useState(1)
   const { pageSize, setPageSize, isOverridden: pageSizeOverridden, resetToDefault: resetPageSize } = usePageSize()
   const [employeeFilter, setEmployeeFilter] = useState<string>('')
-  useEffect(() => { setPage(1) }, [movementTypeFilter, range, employeeFilter, itemId])
+  const [search, setSearch] = useState('') // MBM-369
+  useEffect(() => { setPage(1) }, [movementTypeFilter, range, employeeFilter, itemId, search])
 
   // Modal states
   const [showCreateModal, setShowCreateModal] = useState(false)
@@ -331,9 +341,14 @@ export function UniversalStockMovements({
   }
 
   const summary = calculateSummary()
-  const totalPages = Math.max(1, Math.ceil(movements.length / pageSize))
+  const q = search.trim().toLowerCase()
+  const shown = q
+    ? movements.filter(m => [m.itemName, m.itemSku, m.referenceNumber, m.employeeName, m.reason]
+        .some(v => (v || '').toLowerCase().includes(q)))
+    : movements
+  const totalPages = Math.max(1, Math.ceil(shown.length / pageSize))
   const currentPage = Math.min(page, totalPages)
-  const pageMovements = movements.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+  const pageMovements = shown.slice((currentPage - 1) * pageSize, currentPage * pageSize)
 
   if (loading) {
     return (
@@ -424,6 +439,14 @@ export function UniversalStockMovements({
             placeholder="Filter by employee..."
             className="input-field text-sm w-full sm:w-48"
           />
+
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="🔍 Search item, SKU or ref..."
+            className="input-field text-sm w-full sm:w-64"
+          />
         </div>
       )}
 
@@ -457,13 +480,16 @@ export function UniversalStockMovements({
                       </div>
                     </td>
                     <td className="p-2 sm:p-3">
-                      <div>
+                      <div className="flex items-start gap-2">
+                        <Thumb url={movement.thumbnailUrl} />
+                        <div>
                         <div className="font-medium text-primary">{movement.itemName}</div>
                         <div className="text-xs text-secondary">{movement.itemSku}</div>
                         {/* Show collapsed info on mobile */}
                         <div className="sm:hidden text-xs text-secondary mt-1">
                           {movement.previousStock} → {movement.newStock} {movement.unit}
                           {movement.totalCost && ` • $${movement.totalCost.toFixed(2)}`}
+                        </div>
                         </div>
                       </div>
                     </td>
@@ -543,6 +569,7 @@ export function UniversalStockMovements({
                     <span className={`text-lg ${getMovementTypeColor(movement.movementType)}`}>
                       {getMovementTypeIcon(movement.movementType)}
                     </span>
+                    <Thumb url={movement.thumbnailUrl} />
                     <div>
                       <div className="font-medium text-primary">{movement.itemName}</div>
                       <div className="text-sm text-secondary">
@@ -569,7 +596,7 @@ export function UniversalStockMovements({
           </div>
         )}
 
-        {movements.length === 0 && (
+        {shown.length === 0 && (
           <div className="text-center py-12">
             <div className="text-4xl mb-4">📊</div>
             <h3 className="text-lg font-medium text-primary mb-2">No movements found</h3>
@@ -581,11 +608,11 @@ export function UniversalStockMovements({
       </div>
 
       {/* MBM-367: pages, in the Items format */}
-      {movements.length > 0 && (
+      {shown.length > 0 && (
         <Pagination
           currentPage={currentPage}
           totalPages={totalPages}
-          totalItems={movements.length}
+          totalItems={shown.length}
           pageSize={pageSize}
           onPageChange={setPage}
           pageSizeOptions={PAGE_SIZE_OPTIONS}

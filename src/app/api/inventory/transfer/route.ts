@@ -530,6 +530,15 @@ export async function POST(request: NextRequest) {
  * GET /api/inventory/transfer?businessId=xxx
  * List transfers for a business (as source or target)
  */
+// MBM-369: a product's main image, the smaller thumbnail when one was made
+const MAIN_IMAGE = {
+  orderBy: [{ isPrimary: 'desc' as const }, { sortOrder: 'asc' as const }],
+  take: 1,
+  select: { images: { select: { id: true, thumbnailImageId: true } } },
+}
+const imageUrl = (img?: { id: string; thumbnailImageId: string | null } | null) =>
+  img ? `/api/images/${img.thumbnailImageId || img.id}` : null
+
 export async function GET(request: NextRequest) {
   try {
     const user = await getServerUser()
@@ -552,16 +561,28 @@ export async function GET(request: NextRequest) {
         ]
       },
       include: {
-        items: true,
-        sourceBusiness: { select: { id: true, businessName: true } },
-        targetBusiness: { select: { id: true, businessName: true } },
-        employees: { select: { id: true, name: true } }
+        items: { include: { productVariants: { select: { business_products: { select: { product_images: MAIN_IMAGE } } } } } },
+        // MBM-369: the field is `name` (businessName / employees.name don't
+        // exist, so this list always failed and the tab said "no history")
+        sourceBusiness: { select: { id: true, name: true } },
+        targetBusiness: { select: { id: true, name: true } },
+        employees: { select: { id: true, fullName: true } }
       },
       orderBy: { createdAt: 'desc' },
-      take: 50
+      take: 1000 // MBM-369: the tab pages them (was 50, so older ones never showed)
     })
 
-    return NextResponse.json({ success: true, data: transfers })
+    // MBM-369: each item's thumbnail; the nested product data isn't sent
+    const data = transfers.map(t => ({
+      ...t,
+      sourceBusiness: t.sourceBusiness && { id: t.sourceBusiness.id, businessName: t.sourceBusiness.name },
+      targetBusiness: t.targetBusiness && { id: t.targetBusiness.id, businessName: t.targetBusiness.name },
+      items: t.items.map(({ productVariants, ...i }) => ({
+        ...i,
+        thumbnailUrl: imageUrl(productVariants?.business_products?.product_images?.[0]?.images),
+      })),
+    }))
+    return NextResponse.json({ success: true, data })
   } catch (error) {
     console.error('Transfer list error:', error)
     return NextResponse.json({ success: false, error: 'Failed to fetch transfers' }, { status: 500 })

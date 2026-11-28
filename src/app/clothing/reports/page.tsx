@@ -56,6 +56,49 @@ export default function RestaurantReportsPage() {
       icon: '⚠️',
       color: 'bg-orange-600 hover:bg-orange-700'
     },
+    // MBM-370: clothing analytics
+    {
+      title: '📐 Size Distribution',
+      description: 'Which sizes sell and which you hold in stock',
+      href: '/clothing/reports/analytics/size',
+      icon: '📐',
+      color: 'bg-indigo-600 hover:bg-indigo-700'
+    },
+    {
+      title: '🌈 Colour Performance',
+      description: 'Best and worst selling colours',
+      href: '/clothing/reports/analytics/color',
+      icon: '🌈',
+      color: 'bg-indigo-600 hover:bg-indigo-700'
+    },
+    {
+      title: '🌟 Seasonal Analysis',
+      description: 'Seasonal stock and items on promotion',
+      href: '/clothing/reports/analytics/season',
+      icon: '🌟',
+      color: 'bg-indigo-600 hover:bg-indigo-700'
+    },
+    {
+      title: '🏷️ Brand Performance',
+      description: 'Sales and stock by brand',
+      href: '/clothing/reports/analytics/brand',
+      icon: '🏷️',
+      color: 'bg-indigo-600 hover:bg-indigo-700'
+    },
+    {
+      title: '💰 Markdown Analysis',
+      description: 'What sold below its regular price, price drops and till discounts',
+      href: '/clothing/reports/analytics/markdown',
+      icon: '💰',
+      color: 'bg-indigo-600 hover:bg-indigo-700'
+    },
+    {
+      title: '♻️ Sustainability',
+      description: 'Second-hand clothing (bales, used items) against new stock',
+      href: '/clothing/reports/analytics/sustainability',
+      icon: '♻️',
+      color: 'bg-indigo-600 hover:bg-indigo-700'
+    },
     {
       title: 'Report History',
       description: 'View past end-of-day reports and historical data',
