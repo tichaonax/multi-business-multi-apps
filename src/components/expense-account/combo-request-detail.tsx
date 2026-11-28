@@ -1424,7 +1424,8 @@ function BusinessLoanPanel({ request }: { request: ComboRequest }) {
   const business = request.loanBusiness?.name ?? 'the business'
   const account = request.loanExpenseAccount
   const loan = request.outgoingLoan
-  const items = request.sections.flatMap(s => s.items)
+  // MBM-373: each item with who it's paid to (its own payee, else the section's)
+  const items = request.sections.flatMap(s => s.items.map(i => ({ ...i, paidTo: payeeName(i) ?? payeeName(s) })))
   const deposit = loan?.disbursement_deposits[0]
   const paid = items.filter(i => i.generatedPayment?.status === 'PAID').length
 
@@ -1463,7 +1464,10 @@ function BusinessLoanPanel({ request }: { request: ComboRequest }) {
           <ul className="text-xs divide-y divide-indigo-100 dark:divide-indigo-800">
             {items.map(i => (
               <li key={i.id} className="flex items-center justify-between gap-2 py-1">
-                <span className="text-gray-800 dark:text-gray-200 truncate">{i.description}</span>
+                <span className="min-w-0 truncate">
+                  <span className="text-gray-800 dark:text-gray-200">{i.description}</span>
+                  {i.paidTo && <span className="text-gray-500 dark:text-gray-400"> · 👤 {i.paidTo}</span>}
+                </span>
                 <span className="shrink-0 text-gray-600 dark:text-gray-300">
                   {i.generatedPayment ? `${fmt(Number(i.generatedPayment.amount))} · ${i.generatedPayment.status.toLowerCase()}` : '—'}
                 </span>

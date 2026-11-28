@@ -10,6 +10,7 @@ All detailed project plans live in `ai-contexts/project-plans/`.
 
 | ID | Title | File | Status |
 |----|-------|------|--------|
+| MBM-373 | Payment requests: each item shows who it was paid to (popup and business loan card), not one section payee for all | [view](ai-contexts/project-plans/review/projectplan-MBM-373-request-item-payees-2026-11-29.md) | 🛠️ built, awaiting rebuild |
 | MBM-372 | Expense account history: 📅 date range, Group and Reset first, search last | [view](ai-contexts/project-plans/review/projectplan-MBM-372-expense-history-filter-order-2026-11-29.md) | 🛠️ built, awaiting rebuild |
 | MBM-371 | Inventory alerts: Acknowledge works (new acknowledgements table, re-alerts after restock) | [view](ai-contexts/project-plans/review/projectplan-MBM-371-inventory-alert-acknowledge-2026-11-29.md) | 🛠️ built, migration applied on workstation DB |
 | MBM-370 | Clothing Analytics: build Size, Colour, Seasonal, Brand, Markdown, Sustainability reports | [view](ai-contexts/project-plans/review/projectplan-MBM-370-clothing-analytics-reports-2026-11-29.md) | 🛠️ built, awaiting rebuild |

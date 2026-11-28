@@ -22,6 +22,12 @@ interface ComboItem {
   notes: string | null
   sortOrder: number
   receiptPayments?: ComboItemReceiptPayment[] // MBM-330
+  // MBM-373: the item's own payee (else the section's)
+  payeeUser?: { id: string; name: string } | null
+  payeeEmployee?: { id: string; fullName: string; phone?: string | null } | null
+  payeePerson?: { id: string; fullName: string; phone?: string | null } | null
+  payeeBusiness?: { id: string; name: string } | null
+  payeeSupplier?: { id: string; name: string; phone?: string | null; contactPerson?: string | null } | null
 }
 
 interface ComboSection {
@@ -87,7 +93,7 @@ function fmtDate(d: string | null) {
   return new Date(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-function resolvePayee(section: ComboSection): PayeeInfo | null {
+function resolvePayee(section: Pick<ComboSection, 'payeeEmployee' | 'payeePerson' | 'payeeSupplier' | 'payeeUser' | 'payeeBusiness'>): PayeeInfo | null {
   if (section.payeeEmployee) return { name: section.payeeEmployee.fullName, phone: section.payeeEmployee.phone }
   if (section.payeePerson)   return { name: section.payeePerson.fullName,   phone: section.payeePerson.phone }
   if (section.payeeSupplier) return { name: section.payeeSupplier.name,     phone: section.payeeSupplier.phone, contactPerson: section.payeeSupplier.contactPerson }
@@ -228,6 +234,9 @@ export function ComboRequestDetailModal({
                   {request.sections.map(section => {
                     const payee = resolvePayee(section)
                     const phone = formatPhone(payee?.phone)
+                    // MBM-373: who each item is paid to — its own payee, else the section's
+                    const itemPayee = (item: ComboItem) => resolvePayee(item as any) ?? payee
+                    const allSame = section.items.every(i => itemPayee(i)?.name === payee?.name)
                     return (
                     <div key={section.id} className="border border-border rounded-lg overflow-hidden">
                       {/* Section header */}
@@ -238,7 +247,7 @@ export function ComboRequestDetailModal({
                             {section.sectionName ?? SECTION_LABELS[section.sectionType] ?? section.sectionType}
                           </span>
                         </div>
-                        {payee && (
+                        {payee && allSame && (
                           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
                             <span className="text-xs text-gray-700 dark:text-gray-300 font-medium">👤 {payee.name}</span>
                             {payee.contactPerson && (
@@ -261,6 +270,15 @@ export function ComboRequestDetailModal({
                                   qty {item.quantity}{item.unit ? ` ${item.unit}` : ''}
                                 </p>
                               )}
+                              {!allSame && (() => {
+                                const ip = itemPayee(item)
+                                const ph = formatPhone(ip?.phone)
+                                return ip ? (
+                                  <p className="text-xs text-gray-600 dark:text-gray-300">
+                                    👤 {ip.name}{ip.contactPerson ? <span className="text-gray-400"> c/o {ip.contactPerson}</span> : null}{ph ? <span className="text-gray-400"> · 📞 {ph}</span> : null}
+                                  </p>
+                                ) : <p className="text-xs text-gray-400">👤 no payee set</p>
+                              })()}
                               {item.notes && (
                                 <p className="text-xs text-gray-400 italic truncate">{item.notes}</p>
                               )}
