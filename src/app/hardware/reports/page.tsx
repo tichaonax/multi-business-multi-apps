@@ -50,6 +50,13 @@ export default function RestaurantReportsPage() {
       color: 'bg-teal-600 hover:bg-teal-700'
     },
     {
+      title: '⚠️ Low Stock Sold',
+      description: 'Items that sold in a period and are now running low at the rate they sold: days of stock left and how many to order',
+      href: `/${businessType}/reports/low-stock-sold`,
+      icon: '⚠️',
+      color: 'bg-orange-600 hover:bg-orange-700'
+    },
+    {
       title: 'Report History',
       description: 'View past end-of-day reports and historical data',
       href: `/${businessType}/reports/history`,

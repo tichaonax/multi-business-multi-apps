@@ -51,6 +51,9 @@ export default function DailyItemSalesPage() {
         <div className="flex items-end gap-2">
           <YmdRangePicker from={range.from} to={range.to} title="Items sold"
             onChange={(f, t, change) => { if (f && t) pickRange(f, t, change.label) }} />
+          {/* MBM-365 */}
+          <Link href={`${reportsHref}/low-stock-sold?from=${range.from}&to=${range.to}&label=${encodeURIComponent(label)}`}
+            className="px-3 py-1.5 rounded border border-orange-300 dark:border-orange-700 text-orange-700 dark:text-orange-300 text-sm hover:bg-orange-50 dark:hover:bg-orange-950">⚠️ Low stock sold →</Link>
           <button onClick={() => window.print()} className="px-3 py-1.5 rounded bg-gray-700 text-white text-sm hover:bg-gray-800">🖨 Print</button>
         </div>
       </div>

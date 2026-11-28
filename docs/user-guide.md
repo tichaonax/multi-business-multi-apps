@@ -295,6 +295,7 @@
 81. [Vehicle Licences — One Receipt for Registration, Radio Licence & Insurance](#81-vehicle-licences--one-receipt-for-registration-radio-licence--insurance)
 82. [Expense Account History — Group by, Loan Requests & Locked Loan Deposits](#82-expense-account-history--group-by-loan-requests--locked-loan-deposits)
 83. [Signing In After Someone Else](#83-signing-in-after-someone-else)
+84. [Low Stock Sold — What Sold and Is Running Low](#84-low-stock-sold--what-sold-and-is-running-low)
 
 ---
 
@@ -16023,3 +16024,29 @@ When someone signs in on a till or PC that another person was using (with a pass
 - it goes straight to the new person's **home page**, e.g. the **Grocery POS** for a grocery associate. Nothing is left over from the previous person's pages, e.g. their Receipt History;
 - the **← Back** links start over, so they can't lead back to the previous person's pages;
 - the browser's **Back** button doesn't go back into the previous person's session.
+
+---
+
+## 84. Low Stock Sold — What Sold and Is Running Low
+
+**Reports → ⚠️ Low Stock Sold** (also **⚠️ Low stock sold →** on Item Sales) lists the items that **sold in a period** and are **now running low at the rate they sold**. It's the buyer's list.
+
+- **Period:** use the **📅** popup. The default is **Last 7 days**.
+- **How "low" is worked out** for each item that sold and has stock tracked:
+  - **Sold / day** = quantity sold ÷ days in the period;
+  - **Days left** = stock now ÷ sold per day;
+  - it's **low** when it's out of stock, at or below its reorder level, or has fewer than **7 days left**. Change the 7 with **Low when under … days** (3, 7, 14 or 30).
+- **Urgency:**
+  - 🔴 **Urgent**: out of stock or under 3 days left;
+  - 🟠 **Soon**: under 7 days;
+  - 🟡 **Low**: the rest.
+- **Suggested order:** enough for **30 days** at that rate, minus the stock you have. Change the 30 with **Order enough for** (14, 30 or 60 days).
+- **Layout:**
+  - each item shows its picture;
+  - the most urgent are first;
+  - **25 items a page**, with search by name or SKU.
+  - The line on top says how many items are low and how many are out of stock.
+- **Click an item** to open its details. Closing them brings you back to the same page of the list.
+- **🖨 Print** prints the whole list, with the period and settings in the heading.
+
+The numbers come from the same sales as **Item Sales**, so the two always agree. Stock is the stock **now**. For every product over 90 days, with suppliers and costs, use **📦 Reorder Suggestions**.

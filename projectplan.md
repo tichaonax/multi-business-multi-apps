@@ -10,6 +10,7 @@ All detailed project plans live in `ai-contexts/project-plans/`.
 
 | ID | Title | File | Status |
 |----|-------|------|--------|
+| MBM-365 | Low Stock Sold report: items sold in a period that are now low by their sales rate (days left), with suggested order | [view](ai-contexts/project-plans/review/projectplan-MBM-365-low-stock-sold-report-2026-11-28.md) | 🔨 built, awaiting rebuild + test |
 | MBM-364 | ⭐ Shortcuts per business: POS row shows this business only, clear names, header menu grouped by business | [view](ai-contexts/project-plans/review/projectplan-MBM-364-shortcuts-per-business-2026-11-28.md) | 🧪 built, on workstation for testing |
 | MBM-363 | After a user switch, sign-in shows the previous user's page: full page load on sign-in, clear the tab's nav trail | [view](ai-contexts/project-plans/review/projectplan-MBM-363-login-lands-on-previous-users-page-2026-11-28.md) | 🧪 built, on workstation for testing |
 | MBM-362 | Item Sales: Date column, Group by (Day default for a range) | [view](ai-contexts/project-plans/review/projectplan-MBM-362-item-sales-group-by-date-2026-11-28.md) | 🧪 built, on workstation for testing |
