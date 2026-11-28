@@ -10,6 +10,9 @@ All detailed project plans live in `ai-contexts/project-plans/`.
 
 | ID | Title | File | Status |
 |----|-------|------|--------|
+| MBM-368 | Report back links go where you came from: Item Sales / Low Stock Sold use BackLink; report "← Back" buttons follow the tab trail, not browser history (no circular Back) | [view](ai-contexts/project-plans/review/projectplan-MBM-368-report-back-links-follow-trail-2026-11-28.md) | 🧪 built, on workstation for testing |
+| MBM-367 | Inventory tabs: pagination on Stock Movements, Low Stock & Alerts, Transfer History; standard date range picker on Stock Movements | [view](ai-contexts/project-plans/review/projectplan-MBM-367-inventory-tabs-pagination-date-range-2026-11-28.md) | 🧪 built, on workstation for testing |
+| MBM-366 | False "Update required" bar: one missed R710 agent probe no longer counts as not running (3 misses in a row; 5 s timeout) | [view](ai-contexts/project-plans/review/projectplan-MBM-366-false-update-required-bar-2026-11-28.md) | 🧪 built, on workstation for testing |
 | MBM-365 | Low Stock Sold report: items sold in a period that are now low by their sales rate (days left), with suggested order | [view](ai-contexts/project-plans/review/projectplan-MBM-365-low-stock-sold-report-2026-11-28.md) | 🔨 built, awaiting rebuild + test |
 | MBM-364 | ⭐ Shortcuts per business: POS row shows this business only, clear names, header menu grouped by business | [view](ai-contexts/project-plans/review/projectplan-MBM-364-shortcuts-per-business-2026-11-28.md) | 🧪 built, on workstation for testing |
 | MBM-363 | After a user switch, sign-in shows the previous user's page: full page load on sign-in, clear the tab's nav trail | [view](ai-contexts/project-plans/review/projectplan-MBM-363-login-lands-on-previous-users-page-2026-11-28.md) | 🧪 built, on workstation for testing |

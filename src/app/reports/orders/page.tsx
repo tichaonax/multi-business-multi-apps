@@ -3,6 +3,7 @@
 export const dynamic = 'force-dynamic'
 
 import { useState, useEffect, useCallback, Suspense } from 'react'
+import { backPath } from '@/lib/nav-trail' // MBM-368
 import { useSearchParams, useRouter } from 'next/navigation'
 import { useBusinessPermissionsContext } from '@/contexts/business-permissions-context'
 import { formatCurrency } from '@/lib/date-format'
@@ -220,7 +221,7 @@ function OrdersPageInner() {
         {/* Header */}
         <div className="mb-4">
           <button
-            onClick={() => router.back()}
+            onClick={() => router.push(backPath())}
             className="text-sm text-blue-600 dark:text-blue-400 hover:underline"
           >
             ← Back

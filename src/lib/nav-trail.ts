@@ -40,6 +40,21 @@ export function previousPage(currentPath: string): string | null {
   return trail[trail.length - 1] ?? null
 }
 
+/**
+ * MBM-368: where a "← Back" button goes — the page before this one in the
+ * tab's trail, like BackLink. Not the browser's history: a trail Back trims
+ * the trail, while history.back() after a "Back to …" link returns to the page
+ * just left, so the two together went round in circles. Opened directly: the
+ * section's Reports page.
+ */
+export function backPath(): string {
+  const here = window.location.pathname
+  const prev = previousPage(here)
+  if (prev) return prev
+  const seg = here.split('/').filter(Boolean)[0]
+  return !seg || seg === 'reports' ? '/reports' : `/${seg}/reports`
+}
+
 const NAMES: Record<string, string> = {
   pos: 'POS', reports: 'Reports', history: 'Saved Reports', saved: 'Saved Report',
   'end-of-day': 'End of Day', 'end-of-week': 'End of Week', dashboard: 'Dashboard',

@@ -3,6 +3,7 @@
 // Force dynamic rendering for session-based pages
 export const dynamic = 'force-dynamic';
 import { DailyItemSales } from '@/components/reports/daily-item-sales'
+import { backPath } from '@/lib/nav-trail' // MBM-368
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useBusinessPermissionsContext } from '@/contexts/business-permissions-context'
@@ -197,7 +198,7 @@ export default function SavedReportView({ params }: { params: Promise<{ reportId
       <div className="no-print mb-6 max-w-4xl mx-auto">
         <div className="flex items-center justify-center gap-4 flex-wrap">
           <button
-            onClick={() => router.back()}
+            onClick={() => router.push(backPath())}
             className="inline-flex items-center px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors text-sm whitespace-nowrap"
           >
             ← Back

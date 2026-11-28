@@ -6,13 +6,18 @@
 // is history, a starting set from the user's permissions.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { useBusinessPermissionsContext } from '@/contexts/business-permissions-context'
 import { shortcutPath, shortcutLabel, shortcutBusiness, shortcutDisplayName, businessHeading } from '@/lib/shortcuts/page-shortcuts'
 
 export interface Shortcut { path: string; label: string; pinned?: boolean; starter?: boolean }
 
 const CHANGED = 'shortcuts:changed'
+// MBM-364: the business of each type last used on this PC, so a shortcut to
+// another business's page opens in that business
+const LAST_OF_TYPE = 'shortcuts.lastBusinessOfType'
+const typeKey = (t?: string | null) => (t || '').replace(/_/g, '-')
+const readLastOfType = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem(LAST_OF_TYPE) || '{}') } catch { return {} } }
 const REPORT_TYPES = ['clothing', 'grocery', 'hardware', 'restaurant']
 
 async function save(path: string, change: { pinned?: boolean; hidden?: boolean }) {
@@ -67,8 +72,44 @@ export function useMyShortcuts() {
 export function MyShortcutsMenu() {
   const pathname = usePathname() || ''
   const { shortcuts, hidden, pinnedPaths, learnedCount } = useMyShortcuts()
-  const { currentBusiness } = useBusinessPermissionsContext()
+  const { currentBusiness, activeBusinesses, switchBusiness } = useBusinessPermissionsContext()
+  const router = useRouter()
   const [open, setOpen] = useState(false)
+  const [switching, setSwitching] = useState(false)
+
+  // remember the business used for each type on this PC
+  useEffect(() => {
+    if (!currentBusiness?.businessId) return
+    try {
+      const m = readLastOfType()
+      m[typeKey(currentBusiness.businessType)] = currentBusiness.businessId
+      localStorage.setItem(LAST_OF_TYPE, JSON.stringify(m))
+    } catch { /* not remembered */ }
+  }, [currentBusiness?.businessId, currentBusiness?.businessType])
+
+  /** The business a shortcut of another business type opens in */
+  const businessForType = (type: string) => {
+    const list = (activeBusinesses || []).filter(b => typeKey(b.businessType) === type)
+    const last = readLastOfType()[type]
+    return list.find(b => b.businessId === last) || list[0] || null
+  }
+  // A shortcut to another business's page: switch to that business first, so
+  // the page loads its products and settings, not the current business's
+  const openShortcut = async (e: React.MouseEvent, path: string) => {
+    const b = shortcutBusiness(path)
+    if (!b || b === cur) return // this business / a general page: a normal link
+    const target = businessForType(b)
+    if (!target) return
+    e.preventDefault()
+    setSwitching(true)
+    try {
+      await switchBusiness(target.businessId)
+      setOpen(false)
+      router.push(path)
+    } catch { /* switchBusiness already said why (e.g. inactive) */ } finally {
+      setSwitching(false)
+    }
+  }
   // MBM-364: grouped by business — this business first, then general pages,
   // then the other businesses (closed until clicked)
   const cur = (currentBusiness?.businessType || '').replace(/_/g, '-') || null
@@ -99,7 +140,7 @@ export function MyShortcutsMenu() {
   // one shortcut; named without the business when it's under its business's heading
   const renderItem = (s: Shortcut, section: string | null) => (
     <li key={s.path} className="group flex items-center gap-1 px-1" title={s.label}>
-      <Link href={s.path} className={`flex-1 min-w-0 truncate px-2 py-1.5 rounded text-sm hover:bg-gray-100 dark:hover:bg-gray-700 ${s.path === here ? 'font-semibold text-blue-600 dark:text-blue-400' : 'text-gray-800 dark:text-gray-200'}`}>
+      <Link href={s.path} onClick={e => openShortcut(e, s.path)} aria-disabled={switching} className={`flex-1 min-w-0 truncate px-2 py-1.5 rounded text-sm hover:bg-gray-100 dark:hover:bg-gray-700 ${s.path === here ? 'font-semibold text-blue-600 dark:text-blue-400' : 'text-gray-800 dark:text-gray-200'}`}>
         {s.pinned && <span className="mr-1">📌</span>}{shortcutDisplayName(s.path, section)}
       </Link>
       {!s.starter && (
@@ -140,7 +181,7 @@ export function MyShortcutsMenu() {
             <div key={b}>
               <button type="button" onClick={() => setOpenOther(o => (o === b ? null : b))}
                 className="w-full text-left px-3 pt-2 pb-0.5 text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200">
-                {openOther === b ? '▾' : '▸'} {businessHeading(b)} ({list.length})
+                {openOther === b ? '▾' : '▸'} {businessHeading(b)}{businessForType(b) ? ` · ${businessForType(b)!.businessName}` : ''} ({list.length})
               </button>
               {openOther === b && <ul>{list.map(s => renderItem(s, b))}</ul>}
             </div>

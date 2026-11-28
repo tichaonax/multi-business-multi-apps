@@ -3,6 +3,7 @@
 export const dynamic = 'force-dynamic'
 
 import { useState, useEffect } from 'react'
+import { backPath } from '@/lib/nav-trail' // MBM-368
 import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { formatDateByFormat } from '@/lib/country-codes'
@@ -89,7 +90,7 @@ export default function DailyDetailPage() {
       <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900">
         <div className="text-center">
           <p className="text-red-500 mb-3">{error ?? 'No data'}</p>
-          <button onClick={() => router.back()} className="text-blue-600 hover:underline text-sm">← Go back</button>
+          <button onClick={() => router.push(backPath())} className="text-blue-600 hover:underline text-sm">← Go back</button>
         </div>
       </div>
     )

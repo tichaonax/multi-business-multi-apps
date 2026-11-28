@@ -296,6 +296,7 @@
 82. [Expense Account History — Group by, Loan Requests & Locked Loan Deposits](#82-expense-account-history--group-by-loan-requests--locked-loan-deposits)
 83. [Signing In After Someone Else](#83-signing-in-after-someone-else)
 84. [Low Stock Sold — What Sold and Is Running Low](#84-low-stock-sold--what-sold-and-is-running-low)
+85. [Inventory Tabs — Pages and the Date Range Picker](#85-inventory-tabs--pages-and-the-date-range-picker)
 
 ---
 
@@ -15742,6 +15743,7 @@ It shows this till's versions next to the server's, with the one that's behind i
 
 - **At start-up or sign-in** it shows at once.
 - **In the middle of work** (e.g. the server was updated during a sale), a red bar appears first: *"Update required: finish what you are doing, then click here"*. The full screen comes on the next page change or after 2 minutes without input.
+- **A busy agent isn't "not running".** The till checks the R710 agent every 30 seconds. One slow or missed answer, e.g. while it's printing, is ignored. Only about 1½ minutes of no answer at all (3 checks in a row) counts as not running.
 - **"Getting this till ready":** the agent takes a few seconds to start after the POS app opens. For up to 45 seconds you see a spinner, *"Starting the R710 agent, please wait…"*, and it clears by itself. Only if it still isn't running after that do you get the **Start the R710 agent** button.
 - **Not shown** when this till is *ahead* of the server (the server needs updating, not the till), or when the server has no installer to give.
 - **In Chrome or Edge on a PC** (not the POS app) nothing is blocked, but a warning appears when the agent isn't running or is out of date, because remote printing won't work there. Phones and tablets are never checked.
@@ -15903,6 +15905,10 @@ The list is **grouped by business**, so pages with the same name can be told apa
 
 On a POS, the ⭐ links show only that business's pages and general ones. Where another business's page is shown, its name says which, e.g. *🍽️ Restaurant POS*.
 
+**Opening another business's shortcut switches business too.** For example, from Mvimvi Groceries, clicking *🍽️ Restaurant › POS* switches to the restaurant first, then opens its POS with its own products.
+- If you have more than one business of that type, it uses the one you used last on this PC.
+- Its heading names the business it will use, e.g. *🍽️ Restaurant · Hwandaza Restaurant*.
+
 - **They follow you.** They're kept with your login, so they're the same on any workstation or phone you sign in on.
 - **Only you see yours.**
 - **How a page gets on the list:** open it at least twice. Pages you've used recently count more than ones you used a lot long ago. A page you haven't opened for 60 days drops off.
@@ -16050,3 +16056,17 @@ When someone signs in on a till or PC that another person was using (with a pass
 - **🖨 Print** prints the whole list, with the period and settings in the heading.
 
 The numbers come from the same sales as **Item Sales**, so the two always agree. Stock is the stock **now**. For every product over 90 days, with suppliers and costs, use **📦 Reorder Suggestions**.
+
+---
+
+## 85. Inventory Tabs — Pages and the Date Range Picker
+
+On **Inventory Management** (clothing, grocery, hardware, restaurant), every list now has pages, like **Items**:
+
+| Tab | What changed |
+|---|---|
+| **Stock Movements** | Pages under the table, with the rows-per-page choice. The **📅 date range picker** used in the reports replaces the "Last 7 Days" list. The default is still the last 7 days. The cards on top (Total Movements, Total Value, Received, Used) count the **whole range**, not just the page you see. |
+| **Low Stock & Alerts** | Pages under the list. All alerts are loaded, no longer only the first 50. |
+| **Transfer History** | Pages under the table. |
+
+Changing a filter (type, dates, employee, priority …) goes back to page 1.

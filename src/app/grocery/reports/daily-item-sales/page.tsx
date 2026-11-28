@@ -9,6 +9,7 @@ export const dynamic = 'force-dynamic'
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { BackLink } from '@/components/ui/back-link' // MBM-368
 import { useBusinessPermissionsContext } from '@/contexts/business-permissions-context'
 import { DailyItemSales } from '@/components/reports/daily-item-sales'
 import { getLocalDateString } from '@/lib/utils'
@@ -44,7 +45,7 @@ export default function DailyItemSalesPage() {
     <div className="max-w-6xl mx-auto px-4 py-6">
       <div className="flex flex-wrap items-end justify-between gap-3 mb-4 print:hidden">
         <div>
-          <Link href={reportsHref} className="text-sm text-blue-600 dark:text-blue-400 hover:underline">← Reports</Link>
+          <BackLink fallbackHref={reportsHref} fallbackLabel="Back to Reports" className="text-sm text-blue-600 dark:text-blue-400 hover:underline" />
           <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Item Sales</h1>
           <p className="text-sm text-gray-600 dark:text-gray-400">{currentBusiness?.businessName}: what sold {oneDay ? 'on the day' : 'in the period'}, what&apos;s left, and what to restock</p>
         </div>

@@ -32,13 +32,17 @@ const CHECK_MS = 30_000
 const IDLE_MS = 2 * 60_000
 const BYPASS_KEY = 'mbm-update-bypass'
 const AGENT_GRACE_MS = 45_000
+// MBM-366: one slow / missed probe (agent busy printing, slow PC) isn't "not
+// running" — once the agent has answered, only this many misses in a row are
+const AGENT_MISSES = 3
+const PROBE_TIMEOUT_MS = 5000
 
 interface Expected { version: string; agentVersion: string | null; installerAvailable: boolean }
 interface Progress { phase: string; percent?: number; message: string }
 
 async function probeAgent(): Promise<string | null | undefined> {
   try {
-    const res = await fetch(`http://127.0.0.1:${AGENT_PORT}/probe?serverUrl=${encodeURIComponent(window.location.origin)}`, { signal: AbortSignal.timeout(2500) })
+    const res = await fetch(`http://127.0.0.1:${AGENT_PORT}/probe?serverUrl=${encodeURIComponent(window.location.origin)}`, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) })
     if (!res.ok) return null
     return ((await res.json())?.agentVersion as string) || null
   } catch {
@@ -67,6 +71,8 @@ export function UpdateRequiredGate() {
   const triedAgentStart = useRef(false)
   const lastInput = useRef(Date.now())
   const loadedAt = useRef(Date.now())
+  const agentMisses = useRef(0) // MBM-366
+  const agentSeen = useRef(false)
 
   const excluded = !!pathname?.startsWith('/customer-display')
 
@@ -84,7 +90,16 @@ export function UpdateRequiredGate() {
       const d = await res.json()
       if (d?.data?.version) setExpected({ version: d.data.version, agentVersion: d.data.agentVersion ?? null, installerAvailable: !!d.data.installerAvailable })
     } catch { /* server unreachable: keep what we had */ }
-    setAgentVersion(await probeAgent())
+    const v = await probeAgent()
+    if (v) {
+      agentMisses.current = 0
+      agentSeen.current = true
+      setAgentVersion(v)
+    } else {
+      // MBM-366: keep the last answer until it has missed AGENT_MISSES checks in a row
+      agentMisses.current += 1
+      if (!agentSeen.current || agentMisses.current >= AGENT_MISSES) setAgentVersion(null)
+    }
   }, [])
 
   useEffect(() => {

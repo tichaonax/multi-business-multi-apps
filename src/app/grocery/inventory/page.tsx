@@ -29,10 +29,17 @@ import { MergeInventoryModal } from '@/components/inventory/merge-inventory-moda
 import { WeightSellingBar } from '@/components/inventory/weight-selling-bar'
 import { ModalPortal } from '@/components/ui/modal-portal'
 import { CollapsibleSection } from '@/components/ui/collapsible-section'
+import { Pagination } from '@/components/ui/pagination'
+import { usePageSize, PAGE_SIZE_OPTIONS } from '@/hooks/use-page-size-preference'
 
 function GroceryTransferHistoryPanel({ businessId }: { businessId: string }) {
   const [transfers, setTransfers] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  // MBM-367: pages, in the Items format
+  const [page, setPage] = useState(1)
+  const { pageSize, setPageSize, isOverridden: pageSizeOverridden, resetToDefault: resetPageSize } = usePageSize()
+  const totalPages = Math.max(1, Math.ceil(transfers.length / pageSize))
+  const currentPage = Math.min(page, totalPages)
 
   useEffect(() => {
     fetch(`/api/inventory/transfer?businessId=${businessId}`)
@@ -62,7 +69,7 @@ function GroceryTransferHistoryPanel({ businessId }: { businessId: string }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-            {transfers.map((t: any) => {
+            {transfers.slice((currentPage - 1) * pageSize, currentPage * pageSize).map((t: any) => {
               const isOut = t.sourceBusinessId === businessId
               const other = isOut ? t.targetBusiness?.businessName : t.sourceBusiness?.businessName
               const totalItems = (t.items || []).reduce((s: number, i: any) => s + i.quantity, 0)
@@ -88,6 +95,17 @@ function GroceryTransferHistoryPanel({ businessId }: { businessId: string }) {
           </tbody>
         </table>
       </div>
+      <Pagination
+        currentPage={currentPage}
+        totalPages={totalPages}
+        totalItems={transfers.length}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        pageSizeOptions={PAGE_SIZE_OPTIONS}
+        onPageSizeChange={(n: number) => { setPageSize(n); setPage(1) }}
+        isPageSizeOverridden={pageSizeOverridden}
+        onResetPageSize={resetPageSize}
+      />
     </div>
   )
 }

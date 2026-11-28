@@ -3,6 +3,7 @@
 export const dynamic = 'force-dynamic'
 
 import { useState, useEffect, useCallback } from 'react'
+import { backPath } from '@/lib/nav-trail' // MBM-368
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useBusinessPermissionsContext } from '@/contexts/business-permissions-context'
@@ -270,7 +271,7 @@ export default function StockVelocityPage() {
       {/* Navigation */}
       <div className="mb-6 flex gap-3 no-print">
         <button
-          onClick={() => router.back()}
+          onClick={() => router.push(backPath())}
           className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors"
         >
           ← Back

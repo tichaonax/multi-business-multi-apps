@@ -4,6 +4,17 @@ import { useState, useEffect } from 'react'
 import { BarcodeScanner } from '../barcode-scanner'
 import { UniversalProduct, ProductBarcode } from '../product-card'
 import { ModalPortal } from '@/components/ui/modal-portal'
+import { Pagination } from '@/components/ui/pagination'
+import { usePageSize, PAGE_SIZE_OPTIONS } from '@/hooks/use-page-size-preference'
+import { YmdRangePicker } from '@/components/ui/date-range-picker'
+import { getLocalDateString } from '@/lib/utils'
+
+// MBM-367: the whole date range is loaded (up to this many) and paged here,
+// so the summary cards count the range, not one page
+const FETCH_CAP = 5000
+const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return getLocalDateString(d) }
+const localStart = (ymd: string) => { const [y, m, d] = ymd.split('-').map(Number); return new Date(y, m - 1, d, 0, 0, 0, 0) }
+const localEnd = (ymd: string) => { const [y, m, d] = ymd.split('-').map(Number); return new Date(y, m - 1, d, 23, 59, 59, 999) }
 
 interface StockMovement {
   id: string
@@ -59,8 +70,12 @@ export function UniversalStockMovements({
 
   // Filter states
   const [movementTypeFilter, setMovementTypeFilter] = useState<string>('all')
-  const [dateRangeFilter, setDateRangeFilter] = useState<string>('7days')
+  // MBM-367: the reports' date range picker (Last 7 days by default)
+  const [range, setRange] = useState(() => ({ from: daysAgo(6), to: getLocalDateString() }))
+  const [page, setPage] = useState(1)
+  const { pageSize, setPageSize, isOverridden: pageSizeOverridden, resetToDefault: resetPageSize } = usePageSize()
   const [employeeFilter, setEmployeeFilter] = useState<string>('')
+  useEffect(() => { setPage(1) }, [movementTypeFilter, range, employeeFilter, itemId])
 
   // Modal states
   const [showCreateModal, setShowCreateModal] = useState(false)
@@ -92,34 +107,16 @@ export function UniversalStockMovements({
 
       try {
         const params = new URLSearchParams({
-          limit: maxItems.toString(),
+          limit: Math.max(maxItems, FETCH_CAP).toString(),
           ...(itemId && { itemId }),
           ...(movementTypeFilter !== 'all' && { movementType: movementTypeFilter }),
           ...(employeeFilter && { employeeName: employeeFilter })
         })
 
-        // Add date range filter
-        if (dateRangeFilter !== 'all') {
-          const now = new Date()
-          let startDate = new Date()
-
-          switch (dateRangeFilter) {
-            case '1day':
-              startDate.setDate(now.getDate() - 1)
-              break
-            case '7days':
-              startDate.setDate(now.getDate() - 7)
-              break
-            case '30days':
-              startDate.setDate(now.getDate() - 30)
-              break
-            case '90days':
-              startDate.setDate(now.getDate() - 90)
-              break
-          }
-
-          params.append('startDate', startDate.toISOString())
-          params.append('endDate', now.toISOString())
+        // Date range (whole days, this PC's time)
+        if (range.from && range.to) {
+          params.append('startDate', localStart(range.from).toISOString())
+          params.append('endDate', localEnd(range.to).toISOString())
         }
 
         const response = await fetch(`/api/inventory/${businessId}/movements?${params}`)
@@ -143,7 +140,7 @@ export function UniversalStockMovements({
     if (businessId) {
       fetchMovements()
     }
-  }, [businessId, itemId, movementTypeFilter, dateRangeFilter, employeeFilter, maxItems])
+  }, [businessId, itemId, movementTypeFilter, range, employeeFilter, maxItems])
 
   const getMovementTypeIcon = (type: string) => {
     switch (type) {
@@ -334,6 +331,9 @@ export function UniversalStockMovements({
   }
 
   const summary = calculateSummary()
+  const totalPages = Math.max(1, Math.ceil(movements.length / pageSize))
+  const currentPage = Math.min(page, totalPages)
+  const pageMovements = movements.slice((currentPage - 1) * pageSize, currentPage * pageSize)
 
   if (loading) {
     return (
@@ -414,17 +414,8 @@ export function UniversalStockMovements({
             <option value="return">Returns</option>
           </select>
 
-          <select
-            value={dateRangeFilter}
-            onChange={(e) => setDateRangeFilter(e.target.value)}
-            className="input-field text-sm"
-          >
-            <option value="1day">Last 24 Hours</option>
-            <option value="7days">Last 7 Days</option>
-            <option value="30days">Last 30 Days</option>
-            <option value="90days">Last 90 Days</option>
-            <option value="all">All Time</option>
-          </select>
+          <YmdRangePicker from={range.from} to={range.to} title="Stock movements"
+            onChange={(f, t) => { if (f && t) setRange({ from: f, to: t }) }} />
 
           <input
             type="text"
@@ -454,7 +445,7 @@ export function UniversalStockMovements({
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-                {movements.map((movement) => (
+                {pageMovements.map((movement) => (
                   <tr
                     key={movement.id}
                     className={`hover:bg-gray-50 dark:hover:bg-gray-800 ${onMovementClick ? 'cursor-pointer' : ''}`}
@@ -541,7 +532,7 @@ export function UniversalStockMovements({
         ) : (
           // Compact layout
           <div className="divide-y divide-gray-200 dark:divide-gray-700">
-            {movements.map((movement) => (
+            {pageMovements.map((movement) => (
               <div
                 key={movement.id}
                 className={`p-4 ${onMovementClick ? 'cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800' : ''}`}
@@ -589,19 +580,24 @@ export function UniversalStockMovements({
         )}
       </div>
 
-      {/* Load More */}
-      {movements.length >= maxItems && (
-        <div className="text-center">
-          <button
-            onClick={() => {
-              // In a real implementation, this would load more items
-              console.log('Load more movements')
-            }}
-            className="btn-secondary"
-          >
-            Load More Movements
-          </button>
-        </div>
+      {/* MBM-367: pages, in the Items format */}
+      {movements.length > 0 && (
+        <Pagination
+          currentPage={currentPage}
+          totalPages={totalPages}
+          totalItems={movements.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          pageSizeOptions={PAGE_SIZE_OPTIONS}
+          onPageSizeChange={(n: number) => { setPageSize(n); setPage(1) }}
+          isPageSizeOverridden={pageSizeOverridden}
+          onResetPageSize={resetPageSize}
+        />
+      )}
+      {movements.length >= Math.max(maxItems, FETCH_CAP) && (
+        <p className="text-center text-xs text-amber-600 dark:text-amber-400">
+          Showing the latest {movements.length.toLocaleString()} movements: pick a shorter date range to see older ones.
+        </p>
       )}
 
       {/* Create Movement Modal */}

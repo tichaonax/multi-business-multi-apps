@@ -4,6 +4,7 @@
 // Force dynamic rendering for session-based pages
 export const dynamic = 'force-dynamic';
 import { useState, useEffect, useCallback } from 'react'
+import { backPath } from '@/lib/nav-trail' // MBM-368
 import { useSearchParams, useRouter } from 'next/navigation'
 import { useBusinessPermissionsContext } from '@/contexts/business-permissions-context'
 import { formatDateByFormat } from '@/lib/country-codes'
@@ -145,7 +146,7 @@ export default function RestaurantSalesAnalytics() {
       {/* Navigation */}
       <div className="mb-6 flex gap-3 no-print">
         <button
-          onClick={() => router.back()}
+          onClick={() => router.push(backPath())}
           className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors"
         >
           ← Back

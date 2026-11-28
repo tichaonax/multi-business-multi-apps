@@ -1,6 +1,11 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { Pagination } from '@/components/ui/pagination'
+import { usePageSize, PAGE_SIZE_OPTIONS } from '@/hooks/use-page-size-preference'
+
+// MBM-367: every alert is loaded (up to this many) and paged here
+const FETCH_CAP = 2000
 
 interface LowStockAlert {
   id: string
@@ -65,6 +70,9 @@ export function UniversalLowStockAlerts({
   const [priorityFilter, setPriorityFilter] = useState<string>('all')
   const [acknowledgedFilter, setAcknowledgedFilter] = useState<string>('unacknowledged')
   const [categoryFilter, setCategoryFilter] = useState<string>('')
+  const [page, setPage] = useState(1)
+  const { pageSize, setPageSize, isOverridden: pageSizeOverridden, resetToDefault: resetPageSize } = usePageSize()
+  useEffect(() => { setPage(1) }, [alertTypeFilter, priorityFilter, acknowledgedFilter, categoryFilter])
 
   // Fetch alerts
   const fetchAlerts = async () => {
@@ -73,7 +81,7 @@ export function UniversalLowStockAlerts({
 
     try {
       const params = new URLSearchParams({
-        limit: maxAlerts.toString(),
+        limit: Math.max(maxAlerts, FETCH_CAP).toString(),
         ...(alertTypeFilter !== 'all' && { alertType: alertTypeFilter }),
         ...(priorityFilter !== 'all' && { priority: priorityFilter }),
         ...(acknowledgedFilter !== 'all' && { acknowledged: acknowledgedFilter === 'acknowledged' ? 'true' : 'false' }),
@@ -198,6 +206,9 @@ export function UniversalLowStockAlerts({
   }
 
   const summary = calculateSummary()
+  const totalPages = Math.max(1, Math.ceil(alerts.length / pageSize))
+  const currentPage = Math.min(page, totalPages)
+  const pageAlerts = alerts.slice((currentPage - 1) * pageSize, currentPage * pageSize)
 
   if (loading) {
     return (
@@ -331,7 +342,7 @@ export function UniversalLowStockAlerts({
 
       {/* Alerts List */}
       <div className="space-y-2">
-        {alerts.map((alert) => (
+        {pageAlerts.map((alert) => (
           <div
             key={alert.id}
             className={`card p-4 border-l-4 ${getPriorityColor(alert.priority)} ${
@@ -442,6 +453,21 @@ export function UniversalLowStockAlerts({
           </div>
         )}
       </div>
+
+      {/* MBM-367: pages, in the Items format */}
+      {alerts.length > 0 && (
+        <Pagination
+          currentPage={currentPage}
+          totalPages={totalPages}
+          totalItems={alerts.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          pageSizeOptions={PAGE_SIZE_OPTIONS}
+          onPageSizeChange={(n: number) => { setPageSize(n); setPage(1) }}
+          isPageSizeOverridden={pageSizeOverridden}
+          onResetPageSize={resetPageSize}
+        />
+      )}
 
       {/* Quick Actions Summary for Compact Layout */}
       {layout === 'compact' && summary.unacknowledged > 0 && (
