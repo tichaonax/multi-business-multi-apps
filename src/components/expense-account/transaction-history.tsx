@@ -1018,11 +1018,11 @@ export function TransactionHistory({ accountId, defaultType = '', defaultSortOrd
             value={groupBy === 'auto' ? resolvedGroupBy : (groupBy ?? '')}
             onChange={e => changeGroupBy(e.target.value)}
             title="Group the transactions"
-            className={`px-2 py-1.5 text-xs font-medium rounded-md border whitespace-nowrap ${groupBy
-              ? 'text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-900/30 border-blue-300 dark:border-blue-700'
+            className={`px-2 py-1.5 text-sm font-medium rounded-md border whitespace-nowrap ${groupBy
+              ? 'text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950 border-blue-300 dark:border-blue-700'
               : 'text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 border-gray-300 dark:border-gray-600'}`}
           >
-            {TXN_GROUP_BY_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.value ? `Group: ${o.label}` : o.label}</option>)}
+            {TXN_GROUP_BY_OPTIONS.map(o => <option key={o.value} value={o.value} className="bg-white text-gray-900 dark:bg-gray-800 dark:text-gray-100">{o.value ? `Group: ${o.label}` : o.label}</option>)}
           </select>
           <button
             type="button"

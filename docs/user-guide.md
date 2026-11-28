@@ -15884,7 +15884,7 @@ Every POS (clothing, grocery, hardware, restaurant and the general POS) has butt
 | 🧾 **Receipts** | Receipt History for this business | Everyone using the till |
 | 📦 **Item Sales** | Today's items sold | People who can see reports |
 | 🌙 **End of Day** | The End of Day report | People who can see reports |
-| ⭐ *your pages* | Up to 4 of your own most used pages (see below) | You (computer screens) |
+| ⭐ *your pages* | Up to 4 of your own most used pages **for this business**, and general pages like Expense Accounts (see below). Switch business and they switch too. | You (computer screens) |
 
 On a phone only the icons show.
 
@@ -15892,7 +15892,15 @@ On a phone only the icons show.
 
 ### ⭐ My Shortcuts — Your Own Most Used Pages
 
-The **⭐ My shortcuts** button in the top bar, on every page, lists up to **6 pages you use most**. The system learns them from what you open.
+The **⭐ My shortcuts** button in the top bar, on every page, lists the **pages you use most**. The system learns them from what you open.
+
+The list is **grouped by business**, so pages with the same name can be told apart:
+
+- **This business** (e.g. *🛒 Grocery*) first;
+- **General**: pages that aren't for one business, e.g. Expense Accounts, Dashboard;
+- **each other business** (e.g. *🍽️ Restaurant (2)*), closed. Click to open it.
+
+On a POS, the ⭐ links show only that business's pages and general ones. Where another business's page is shown, its name says which, e.g. *🍽️ Restaurant POS*.
 
 - **They follow you.** They're kept with your login, so they're the same on any workstation or phone you sign in on.
 - **Only you see yours.**

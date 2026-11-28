@@ -24,7 +24,7 @@ interface LoanRequestView {
   lendingAccount: { accountName: string; accountNumber: string } | null
   borrowingAccount: { accountName: string; accountNumber: string } | null
   borrowingBusiness: string | null
-  loan: { loanNumber: string; status: string; principalAmount: number | null; remainingBalance: number | null; disbursementDate: string } | null
+  loans: Array<{ loanNumber: string; status: string; principalAmount: number | null; remainingBalance: number | null; disbursementDate: string }>
   sections: Array<{
     id: string
     name: string
@@ -32,7 +32,7 @@ interface LoanRequestView {
     items: Array<{
       id: string; description: string; quantity: number | null; unit: string | null; payee: string | null
       category: string | null; subcategory: string | null; amount: number | null
-      payment: { id: string; status: string; amount: number | null; date: string } | null
+      payment: { id: string; status: string; amount: number | null; date: string; loanNumber: string | null } | null
       receipted: number; noReceiptReason: string | null
     }>
   }>
@@ -98,7 +98,15 @@ export function LoanRequestViewModal({ accountId, requestId, onClose }: { accoun
                 {row('Approved', <span className="font-semibold text-green-700 dark:text-green-400">{money(data.approvedAmount)}</span>)}
                 {row('Lent from', data.lendingAccount ? `${data.lendingAccount.accountName} (${data.lendingAccount.accountNumber})` : '—')}
                 {row('Paid into', data.borrowingAccount ? `${data.borrowingAccount.accountName} (${data.borrowingAccount.accountNumber})${data.borrowingBusiness ? ' · ' + data.borrowingBusiness : ''}` : '—')}
-                {data.loan && row('Loan', `#${data.loan.loanNumber} · ${data.loan.status.replace(/_/g, ' ')} · ${money(data.loan.remainingBalance)} of ${money(data.loan.principalAmount)} left to repay`)}
+                {data.loans.length > 0 && row(data.loans.length > 1 ? `Loans (${data.loans.length})` : 'Loan', (
+                  <div className="space-y-0.5">
+                    {data.loans.map(l => (
+                      <div key={l.loanNumber}>
+                        #{l.loanNumber} · {when(l.disbursementDate)} · {l.status.replace(/_/g, ' ')} · {money(l.remainingBalance)} of {money(l.principalAmount)} left to repay
+                      </div>
+                    ))}
+                  </div>
+                ))}
               </dl>
 
               {data.sections.map(s => (
@@ -118,7 +126,7 @@ export function LoanRequestViewModal({ accountId, requestId, onClose }: { accoun
                         <div className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-gray-500 dark:text-gray-400">
                           {i.payee && <span>Payee: {i.payee}</span>}
                           {i.category && <span>· {i.category}{i.subcategory ? ' › ' + i.subcategory : ''}</span>}
-                          {i.payment && <span>· Paid {money(i.payment.amount)} ({i.payment.status.toLowerCase()})</span>}
+                          {i.payment && <span>· Paid {money(i.payment.amount)} ({i.payment.status.toLowerCase()}){data.loans.length > 1 && i.payment.loanNumber ? ` from loan ${i.payment.loanNumber}` : ''}</span>}
                           <span className={i.amount && i.receipted >= i.amount ? 'text-green-700 dark:text-green-400' : ''}>
                             · Receipts {money(i.receipted)}{i.noReceiptReason ? ` · no receipt: ${i.noReceiptReason}` : ''}
                           </span>

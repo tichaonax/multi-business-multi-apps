@@ -7,6 +7,7 @@ import { prisma } from '@/lib/prisma'
 import { getServerUser } from '@/lib/get-server-user'
 import { getEffectivePermissions } from '@/lib/permission-utils'
 import { canUserViewAccount } from '@/lib/expense-account-access'
+import { loanNumberInNotes } from '@/lib/expense-account/loan-request-link'
 
 type Payee = { fullName?: string | null; name?: string | null } | null
 const payeeName = (x: { payeePerson?: Payee; payeeUser?: Payee; payeeEmployee?: Payee; payeeBusiness?: Payee; payeeSupplier?: Payee }) =>
@@ -52,7 +53,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
                 category: { select: { name: true, emoji: true } },
                 subcategory: { select: { name: true, emoji: true } },
                 receipts: { select: { amount: true } },
-                generatedPayment: { select: { id: true, status: true, amount: true, paymentDate: true, expense_payment_receipts: { select: { amount: true } } } },
+                generatedPayment: { select: { id: true, status: true, amount: true, paymentDate: true, notes: true, expense_payment_receipts: { select: { amount: true } } } },
               },
             },
           },
@@ -65,6 +66,21 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     }
 
     const num = (v: unknown) => (v === null || v === undefined ? null : Number(v))
+
+    // every loan that paid this request's items (normally one; more when
+    // items were paid through a later loan), plus the one the request points at
+    const allItems = r.sections.flatMap(s => s.items)
+    const loanNumbers = [...new Set([
+      ...(r.outgoingLoan ? [r.outgoingLoan.loanNumber] : []),
+      ...allItems.map(i => loanNumberInNotes(i.generatedPayment?.notes)).filter((n): n is string => !!n),
+    ])]
+    const loans = loanNumbers.length > 0
+      ? await prisma.accountOutgoingLoans.findMany({
+          where: { loanNumber: { in: loanNumbers } },
+          select: { loanNumber: true, status: true, principalAmount: true, remainingBalance: true, disbursementDate: true },
+          orderBy: { createdAt: 'asc' },
+        })
+      : []
     return NextResponse.json({
       success: true,
       data: {
@@ -85,13 +101,13 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
         lendingAccount: r.expenseAccount,
         borrowingAccount: r.loanExpenseAccount,
         borrowingBusiness: r.loanBusiness?.name ?? null,
-        loan: r.outgoingLoan ? {
-          loanNumber: r.outgoingLoan.loanNumber,
-          status: r.outgoingLoan.status,
-          principalAmount: num(r.outgoingLoan.principalAmount),
-          remainingBalance: num(r.outgoingLoan.remainingBalance),
-          disbursementDate: r.outgoingLoan.disbursementDate,
-        } : null,
+        loans: loans.map(l => ({
+          loanNumber: l.loanNumber,
+          status: l.status,
+          principalAmount: num(l.principalAmount),
+          remainingBalance: num(l.remainingBalance),
+          disbursementDate: l.disbursementDate,
+        })),
         sections: r.sections.map(s => ({
           id: s.id,
           name: s.sectionName || payeeName(s) || s.sectionType.replace(/_/g, ' ').toLowerCase(),
@@ -110,7 +126,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
               category: i.category ? `${i.category.emoji ? i.category.emoji + ' ' : ''}${i.category.name}` : null,
               subcategory: i.subcategory ? `${i.subcategory.emoji ? i.subcategory.emoji + ' ' : ''}${i.subcategory.name}` : null,
               amount: num(i.approvedAmount ?? i.estimatedAmount),
-              payment: p ? { id: p.id, status: p.status, amount: num(p.amount), date: p.paymentDate } : null,
+              payment: p ? { id: p.id, status: p.status, amount: num(p.amount), date: p.paymentDate, loanNumber: loanNumberInNotes(p.notes) } : null,
               receipted: Math.round(receipted * 100) / 100,
               noReceiptReason: i.noReceiptReason,
             }

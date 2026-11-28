@@ -288,7 +288,7 @@ export function DailyItemSales({ businessId, date, start, end, collapsible = fal
             {isRange && (
               <select value={groupBy} onChange={e => changeGroupBy(e.target.value)} title="Group the items sold"
                 className="border border-gray-300 dark:border-gray-600 rounded-md px-2 py-1.5 text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
-                {ITEM_GROUP_BY.map(o => <option key={o.value} value={o.value}>{o.value ? `Group: ${o.label}` : o.label}</option>)}
+                {ITEM_GROUP_BY.map(o => <option key={o.value} value={o.value} className="bg-white text-gray-900 dark:bg-gray-800 dark:text-gray-100">{o.value ? `Group: ${o.label}` : o.label}</option>)}
               </select>
             )}
             <input type="search" value={search} onChange={e => { setSearch(e.target.value); setPage(1) }}

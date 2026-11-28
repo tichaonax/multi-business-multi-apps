@@ -8,6 +8,7 @@ import {
 } from '@/lib/expense-account-utils'
 import { getEffectivePermissions, isSystemAdmin } from '@/lib/permission-utils'
 import { getServerUser } from '@/lib/get-server-user'
+import { requestsForLoanNumbers } from '@/lib/expense-account/loan-request-link'
 
 /**
  * GET /api/expense-account/[accountId]/deposits/[depositId]
@@ -176,6 +177,13 @@ export async function GET(
       }
     }
 
+    // MBM-361: the request behind a loan, also when the request doesn't point at this loan
+    const loanRow = (deposit as any).source_outgoing_loan
+    const loanRequest: { id: string; title: string } | null = loanRow?.combo_request
+      ?? (loanRow && deposit.sourceType === 'LOAN_RECEIVED'
+        ? (await requestsForLoanNumbers([loanRow.loanNumber], [deposit.expenseAccountId])).get(loanRow.loanNumber) ?? null
+        : null)
+
     return NextResponse.json({
       success: true,
       data: {
@@ -219,8 +227,8 @@ export async function GET(
               .reduce((s: number, r: any) => s + Number(r.amount), 0),
             pendingRepaymentCount: ((deposit as any).source_outgoing_loan.repayments ?? []).length,
             // MBM-361: the request this loan came from (read-only view)
-            requestId: (deposit as any).source_outgoing_loan.combo_request?.id ?? null,
-            requestTitle: (deposit as any).source_outgoing_loan.combo_request?.title ?? null,
+            requestId: loanRequest?.id ?? null,
+            requestTitle: loanRequest?.title ?? null,
           } : null,
         },
         pettyCashRequest,

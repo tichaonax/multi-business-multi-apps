@@ -5,6 +5,7 @@ import { formatPayeeDisplayName } from '@/types/payee'
 import { getServerUser } from '@/lib/get-server-user'
 import { getUserGrantLevel } from '@/lib/expense-account-access'
 import { periodGroupOf, safeTimeZone } from '@/lib/receipts/receipt-groups'
+import { requestsForLoanNumbers, loanNumberInNotes } from '@/lib/expense-account/loan-request-link'
 
 // MBM-361: Group by on the history
 const TXN_GROUP_BYS = ['request', 'day', 'week', 'month', 'category', 'payee'] as const
@@ -26,7 +27,7 @@ function txnGroupOf(t: any, by: TxnGroupBy, tz: string): { key: string; label: s
   }
   if (by === 'request') {
     const lr = t.loanRequest
-    if (lr) return { key: `req:${lr.id}`, label: lr.loanNumber ? `${lr.title} (loan ${lr.loanNumber})` : lr.title, sort: '' }
+    if (lr) return { key: `req:${lr.id}`, label: lr.title, sort: '' }
     if (!isDeposit && t.comboRequestId) return { key: `req:${t.comboRequestId}`, label: t.comboRequestTitle || 'Combo request', sort: '' }
     if (!isDeposit && t.pettyCashRequestId) return { key: `pc:${t.pettyCashRequestId}`, label: `Petty cash: ${t.pettyCashPurpose || 'request'}`, sort: '' }
     return isDeposit ? { key: 'other-in', label: 'Other deposits', sort: '' } : { key: 'other-out', label: 'Other payments', sort: '' }
@@ -361,10 +362,11 @@ export async function GET(
     if (paymentIds.length > 0) {
       const generated = await prisma.comboPaymentRequestItems.findMany({
         where: { generatedPaymentId: { in: paymentIds } },
-        select: { generatedPaymentId: true, request: { select: { id: true, title: true, outgoingLoan: { select: { loanNumber: true } } } } },
+        select: { generatedPaymentId: true, generatedPayment: { select: { notes: true } }, request: { select: { id: true, title: true, outgoingLoan: { select: { loanNumber: true } } } } },
       })
       generated.forEach(g => {
-        if (g.generatedPaymentId) loanRequestMap.set(g.generatedPaymentId, { id: g.request.id, title: g.request.title, loanNumber: g.request.outgoingLoan?.loanNumber ?? null })
+        // the loan that paid it, named in its notes (a request can end up paid through two loans)
+        if (g.generatedPaymentId) loanRequestMap.set(g.generatedPaymentId, { id: g.request.id, title: g.request.title, loanNumber: loanNumberInNotes(g.generatedPayment?.notes) ?? g.request.outgoingLoan?.loanNumber ?? null })
       })
     }
     if (paymentIds.length > 0) {
@@ -458,6 +460,12 @@ export async function GET(
 
     // Transform to unified transaction format
     const transactions: any[] = []
+
+    // MBM-361: loans whose request doesn't point back at them
+    const unlinkedLoanNumbers = deposits
+      .filter((d: any) => d.sourceType === 'LOAN_RECEIVED' && d.source_outgoing_loan && !d.source_outgoing_loan.combo_request)
+      .map((d: any) => d.source_outgoing_loan.loanNumber as string)
+    const fallbackLoanRequests = await requestsForLoanNumbers(unlinkedLoanNumbers, [accountId])
 
     // MBM-338: WiFi sale lines show the pass and the customer's code. New notes
     // read "📶 8 Hour Pass — code 7KQ2M9"; older ones only hold the token's
@@ -576,11 +584,11 @@ export async function GET(
         createdAt: deposit.createdAt,
         batchSubmissionId: batchMap.get(deposit.id) ?? null,
         // MBM-361: the request a loan came from (read-only view, grouping)
-        loanRequest: (deposit as any).source_outgoing_loan?.combo_request ? {
-          id: (deposit as any).source_outgoing_loan.combo_request.id,
-          title: (deposit as any).source_outgoing_loan.combo_request.title,
-          loanNumber: (deposit as any).source_outgoing_loan.loanNumber,
-        } : null,
+        loanRequest: (() => {
+          const l = (deposit as any).source_outgoing_loan
+          const r = l ? (l.combo_request ?? (deposit.sourceType === 'LOAN_RECEIVED' ? fallbackLoanRequests.get(l.loanNumber) : null)) : null
+          return r ? { id: r.id, title: r.title, loanNumber: l.loanNumber } : null
+        })(),
         loan: (deposit as any).source_outgoing_loan ? {
           id: (deposit as any).source_outgoing_loan.id,
           loanNumber: (deposit as any).source_outgoing_loan.loanNumber,
@@ -701,18 +709,32 @@ export async function GET(
       const by = groupByParam as TxnGroupBy
       const tz = safeTimeZone(searchParams.get('timezone'))
       if (groupKey === null) {
-        const groups = new Map<string, { key: string; label: string; sort: string; count: number; moneyIn: number; moneyOut: number; latest: number; loan: any }>()
+        const groups = new Map<string, { key: string; label: string; sort: string; count: number; moneyIn: number; moneyOut: number; latest: number; loan: any; loanNumbers: Set<string>; loans: Map<string, any> }>()
         for (const t of transactions) {
           const g = txnGroupOf(t, by, tz)
-          const row = groups.get(g.key) || { ...g, count: 0, moneyIn: 0, moneyOut: 0, latest: 0, loan: null }
+          const row = groups.get(g.key) || { ...g, count: 0, moneyIn: 0, moneyOut: 0, latest: 0, loan: null, loanNumbers: new Set<string>(), loans: new Map<string, any>() }
           row.count++
           if (t.amount >= 0) row.moneyIn += t.amount; else row.moneyOut += -t.amount
           row.latest = Math.max(row.latest, new Date(t.date).getTime())
-          if (!row.loan && t.loanRequest && t.loan) row.loan = { loanNumber: t.loan.loanNumber, status: t.loan.status, principalAmount: t.loan.principalAmount, remainingBalance: t.loan.remainingBalance }
+          if (t.loanRequest?.loanNumber) row.loanNumbers.add(t.loanRequest.loanNumber)
+          if (t.loanRequest && t.loan) row.loans.set(t.loan.loanNumber, t.loan)
           groups.set(g.key, row)
         }
         const r2 = (n: number) => Math.round(n * 100) / 100
         const byDate = by === 'day' || by === 'week' || by === 'month'
+        // a request's loans: named in the label; amounts added up
+        for (const g of groups.values()) {
+          if (g.loanNumbers.size > 0) g.label = `${g.label} (loan ${[...g.loanNumbers].sort().join(', ')})`
+          const loans = [...g.loans.values()]
+          if (loans.length > 0) {
+            g.loan = {
+              loanNumber: loans.map(l => l.loanNumber).join(', '),
+              status: loans.every(l => l.status === loans[0].status) ? loans[0].status : 'MIXED',
+              principalAmount: loans.reduce((x, l) => x + l.principalAmount, 0),
+              remainingBalance: loans.reduce((x, l) => x + l.remainingBalance, 0),
+            }
+          }
+        }
         const list = [...groups.values()]
           .map(g => ({ key: g.key, label: g.label, count: g.count, moneyIn: r2(g.moneyIn), moneyOut: r2(g.moneyOut), net: r2(g.moneyIn - g.moneyOut), loan: g.loan, requestId: g.key.startsWith('req:') ? g.key.slice(4) : null, latest: g.latest }))
           .sort((a, b) => byDate ? b.key.localeCompare(a.key)

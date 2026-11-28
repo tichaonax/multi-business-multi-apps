@@ -601,7 +601,7 @@ function ReceiptHistoryPageContent() {
             Group by
             <select value={groupBy} onChange={e => changeGroupBy(e.target.value)}
               className="flex-1 sm:flex-none border border-gray-300 dark:border-gray-600 rounded-md px-2 py-1 text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
-              {GROUP_BY_OPTIONS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+              {GROUP_BY_OPTIONS.map(([k, label]) => <option key={k} value={k} className="bg-white text-gray-900 dark:bg-gray-800 dark:text-gray-100">{label}</option>)}
             </select>
           </label>}
         </div>

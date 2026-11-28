@@ -56,3 +56,41 @@ export function pickShortcuts(rows: ShortcutRow[], max = 6, now = Date.now()): S
     .sort((a, b) => (Number(b.pinned) - Number(a.pinned)) || score(b) - score(a))
     .slice(0, max)
 }
+
+// MBM-364: which business a shortcut belongs to (its first path segment), so
+// shortcuts can be told apart and the POS row shows only this business's
+const BUSINESS_SECTIONS: Record<string, { label: string; emoji: string }> = {
+  grocery: { label: 'Grocery', emoji: '🛒' },
+  restaurant: { label: 'Restaurant', emoji: '🍽️' },
+  clothing: { label: 'Clothing', emoji: '👕' },
+  hardware: { label: 'Hardware', emoji: '🔨' },
+  construction: { label: 'Construction', emoji: '🏗️' },
+  vehicles: { label: 'Vehicles', emoji: '🚗' },
+  retail: { label: 'Retail', emoji: '🏬' },
+  services: { label: 'Services', emoji: '🛠️' },
+}
+
+/** The business a page belongs to ("grocery"), null for a general page */
+export function shortcutBusiness(path: string): string | null {
+  const seg = path.split('/').filter(Boolean)[0]
+  return seg && BUSINESS_SECTIONS[seg] ? seg : null
+}
+
+/** A business section's heading, e.g. "🛒 Grocery" */
+export function businessHeading(business: string): string {
+  const s = BUSINESS_SECTIONS[business]
+  return s ? `${s.emoji} ${s.label}` : business
+}
+
+/**
+ * A shortcut's name as seen from the current business: its own page name for
+ * this business's pages and general pages ("POS", "Expense Accounts"); the
+ * business too for another business's ("🍽️ Restaurant POS")
+ */
+export function shortcutDisplayName(path: string, currentBusiness: string | null): string {
+  const b = shortcutBusiness(path)
+  const parts = path.split('/').filter(Boolean)
+  if (!b) return pageName(path)
+  if (parts.length === 1) return b === currentBusiness ? 'Home' : businessHeading(b)
+  return b === currentBusiness ? pageName(path) : `${businessHeading(b)} ${pageName(path)}`
+}

@@ -14,7 +14,7 @@ export async function GET() {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const rows = await prisma.userPageVisits.findMany({ where: { userId: user.id }, select: SELECT })
   return NextResponse.json({
-    shortcuts: pickShortcuts(rows),
+    shortcuts: pickShortcuts(rows, 18), // MBM-364: grouped by business in the menu, so room for each
     hidden: rows.filter(r => r.hidden).map(r => ({ path: r.path, label: r.label })),
     pinnedPaths: rows.filter(r => r.pinned && !r.hidden).map(r => r.path),
   })

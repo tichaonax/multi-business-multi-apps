@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useBusinessPermissionsContext } from '@/contexts/business-permissions-context'
-import { shortcutPath, shortcutLabel } from '@/lib/shortcuts/page-shortcuts'
+import { shortcutPath, shortcutLabel, shortcutBusiness, shortcutDisplayName, businessHeading } from '@/lib/shortcuts/page-shortcuts'
 
 export interface Shortcut { path: string; label: string; pinned?: boolean; starter?: boolean }
 
@@ -67,7 +67,19 @@ export function useMyShortcuts() {
 export function MyShortcutsMenu() {
   const pathname = usePathname() || ''
   const { shortcuts, hidden, pinnedPaths, learnedCount } = useMyShortcuts()
+  const { currentBusiness } = useBusinessPermissionsContext()
   const [open, setOpen] = useState(false)
+  // MBM-364: grouped by business — this business first, then general pages,
+  // then the other businesses (closed until clicked)
+  const cur = (currentBusiness?.businessType || '').replace(/_/g, '-') || null
+  const [openOther, setOpenOther] = useState<string | null>(null)
+  const ofThis = cur ? shortcuts.filter(x => shortcutBusiness(x.path) === cur) : []
+  const general = shortcuts.filter(x => !shortcutBusiness(x.path))
+  const others = new Map<string, Shortcut[]>()
+  for (const x of shortcuts) {
+    const b = shortcutBusiness(x.path)
+    if (b && b !== cur) others.set(b, [...(others.get(b) || []), x])
+  }
   const [showHidden, setShowHidden] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -84,6 +96,23 @@ export function MyShortcutsMenu() {
   const here = shortcutPath(pathname)
   const herePinned = !!here && pinnedPaths.includes(here)
 
+  // one shortcut; named without the business when it's under its business's heading
+  const renderItem = (s: Shortcut, section: string | null) => (
+    <li key={s.path} className="group flex items-center gap-1 px-1" title={s.label}>
+      <Link href={s.path} className={`flex-1 min-w-0 truncate px-2 py-1.5 rounded text-sm hover:bg-gray-100 dark:hover:bg-gray-700 ${s.path === here ? 'font-semibold text-blue-600 dark:text-blue-400' : 'text-gray-800 dark:text-gray-200'}`}>
+        {s.pinned && <span className="mr-1">📌</span>}{shortcutDisplayName(s.path, section)}
+      </Link>
+      {!s.starter && (
+        <button type="button" title={s.pinned ? 'Unpin' : 'Pin to the top'} onClick={() => save(s.path, { pinned: !s.pinned })}
+          className="px-1.5 py-1 rounded text-xs text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700">
+          {s.pinned ? 'Unpin' : '📌'}
+        </button>
+      )}
+      <button type="button" title="Hide this shortcut" onClick={() => save(s.path, { hidden: true })}
+        className="px-1.5 py-1 rounded text-xs text-gray-400 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gray-700">✕</button>
+    </li>
+  )
+
   return (
     <div ref={ref} className="relative">
       <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} title="My shortcuts"
@@ -92,30 +121,30 @@ export function MyShortcutsMenu() {
         <span className="hidden xl:inline">My shortcuts</span>
       </button>
       {open && (
-        <div className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-1rem)] rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 z-[60] py-2">
+        <div className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-1rem)] max-h-[75vh] overflow-y-auto rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 z-[60] py-2">
           <div className="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
             My shortcuts
           </div>
           {learnedCount === 0 && (
             <p className="px-3 pb-1 text-xs text-gray-500 dark:text-gray-400">The pages you use most will show here, first.</p>
           )}
-          <ul>
-            {shortcuts.map(s => (
-              <li key={s.path} className="group flex items-center gap-1 px-1">
-                <Link href={s.path} className={`flex-1 min-w-0 truncate px-2 py-1.5 rounded text-sm hover:bg-gray-100 dark:hover:bg-gray-700 ${s.path === here ? 'font-semibold text-blue-600 dark:text-blue-400' : 'text-gray-800 dark:text-gray-200'}`}>
-                  {s.pinned && <span className="mr-1">📌</span>}{s.label}
-                </Link>
-                {!s.starter && (
-                  <button type="button" title={s.pinned ? 'Unpin' : 'Pin to the top'} onClick={() => save(s.path, { pinned: !s.pinned })}
-                    className="px-1.5 py-1 rounded text-xs text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700">
-                    {s.pinned ? 'Unpin' : '📌'}
-                  </button>
-                )}
-                <button type="button" title="Hide this shortcut" onClick={() => save(s.path, { hidden: true })}
-                  className="px-1.5 py-1 rounded text-xs text-gray-400 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gray-700">✕</button>
-              </li>
-            ))}
-          </ul>
+          {ofThis.length > 0 && (<>
+            <div className="px-3 pt-2 pb-0.5 text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{businessHeading(cur!)} · this business</div>
+            <ul>{ofThis.map(s => renderItem(s, cur))}</ul>
+          </>)}
+          {general.length > 0 && (<>
+            <div className="px-3 pt-2 pb-0.5 text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">General</div>
+            <ul>{general.map(s => renderItem(s, null))}</ul>
+          </>)}
+          {[...others.entries()].map(([b, list]) => (
+            <div key={b}>
+              <button type="button" onClick={() => setOpenOther(o => (o === b ? null : b))}
+                className="w-full text-left px-3 pt-2 pb-0.5 text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200">
+                {openOther === b ? '▾' : '▸'} {businessHeading(b)} ({list.length})
+              </button>
+              {openOther === b && <ul>{list.map(s => renderItem(s, b))}</ul>}
+            </div>
+          ))}
           <div className="mt-1 pt-1 border-t border-gray-200 dark:border-gray-700 px-1">
             {here && !herePinned && (
               <button type="button" onClick={() => save(here, { pinned: true })}
