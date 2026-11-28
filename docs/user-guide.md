@@ -298,6 +298,7 @@
 84. [Low Stock Sold — What Sold and Is Running Low](#84-low-stock-sold--what-sold-and-is-running-low)
 85. [Inventory Tabs — Pages and the Date Range Picker](#85-inventory-tabs--pages-and-the-date-range-picker)
 86. [Clothing Analytics Reports](#86-clothing-analytics-reports)
+87. [Payment Requests — Who Each Item Was Paid To](#87-payment-requests--who-each-item-was-paid-to)
 
 ---
 
@@ -16100,3 +16101,11 @@ Each report:
 - has 🔍 search, pages, 🖨 Print, and pills to switch to the other five reports.
 
 **Not set** is stock and sales without that detail, e.g. items with no size. The card at the top shows how much that is. Most clothing is sold as inventory items, which don't record a size, colour, brand or season yet, so many sales show as *Not set* for now.
+
+---
+
+## 87. Payment Requests — Who Each Item Was Paid To
+
+- **Each item shows its payee.** In a payment request's popup and on a business loan's card, every item shows who it is paid to, e.g. *Toll Road · 👤 Zinara*. The section names one payee only when every item in it went there.
+- **Click a payee** to open their payment history. **← Back** brings you back where you were. If you came from the popup, it opens again.
+- **The popup's top part stays put.** Status, amounts and who approved stay at the top while you scroll through the items.

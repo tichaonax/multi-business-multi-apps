@@ -281,6 +281,13 @@ export function TransactionHistory({ accountId, defaultType = '', defaultSortOrd
   const [detailPaymentId, setDetailPaymentId] = useState<string | null>(null)
   const [detailDepositId, setDetailDepositId] = useState<string | null>(null)
   const [detailComboRequestId, setDetailComboRequestId] = useState<string | null>(null)
+  // MBM-374: back from a payee opened in the request popup → open it again
+  useEffect(() => {
+    try {
+      const id = new URLSearchParams(window.location.search).get('comboRequest')
+      if (id) setDetailComboRequestId(id)
+    } catch { /* not important */ }
+  }, [])
   const [loanRequestViewId, setLoanRequestViewId] = useState<string | null>(null) // MBM-361
 
   // MBM-361: Group by. null = not read from this device yet; '' = no grouping;
@@ -1787,7 +1794,14 @@ export function TransactionHistory({ accountId, defaultType = '', defaultSortOrd
       {detailComboRequestId && (
         <ComboRequestDetailModal
           isOpen={true}
-          onClose={() => setDetailComboRequestId(null)}
+          onClose={() => {
+            setDetailComboRequestId(null)
+            // MBM-374: forget the request in the address once it's closed
+            try {
+              const u = new URL(window.location.href)
+              if (u.searchParams.has('comboRequest')) { u.searchParams.delete('comboRequest'); window.history.replaceState(window.history.state, '', u.pathname + u.search) }
+            } catch { /* not important */ }
+          }}
           accountId={accountId}
           comboRequestId={detailComboRequestId}
         />

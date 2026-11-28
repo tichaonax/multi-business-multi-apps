@@ -1,6 +1,9 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { payeeLink } from '@/lib/expense-account/payee-link'
+import { recordVisit } from '@/lib/nav-trail'
+import { useRouter } from 'next/navigation' // MBM-374
 import { formatPhoneNumberForDisplay } from '@/lib/country-codes'
 import { ComboItemPaidTo, type ComboItemReceiptPayment } from './combo-item-paid-to'
 

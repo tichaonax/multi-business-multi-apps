@@ -3,6 +3,7 @@
 export const dynamic = 'force-dynamic'
 
 import { useState, useEffect, useMemo, useRef } from 'react'
+import { BackLink } from '@/components/ui/back-link' // MBM-374
 import { useSession } from 'next-auth/react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ContentLayout } from '@/components/layout/content-layout'
