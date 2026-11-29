@@ -204,6 +204,8 @@ export default function RestaurantPOS() {
   const [showQuickRegister, setShowQuickRegister] = useState(false)
   const [showRewardHistory, setShowRewardHistory] = useState(false)
   const [selectedCategory, setSelectedCategory] = useState('all')
+  // Category buttons folded to the selected one ("All" at first); ▾ Categories opens them
+  const [categoriesOpen, setCategoriesOpen] = useState(false)
   const [showWifiFlierModal, setShowWifiFlierModal] = useState(false)
   const [wifiFlierSsid, setWifiFlierSsid] = useState('')
   const [wifiFlierTagline, setWifiFlierTagline] = useState('')
@@ -4637,10 +4639,10 @@ export default function RestaurantPOS() {
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 mb-0">
-              {categories.map(category => (
+              {(categoriesOpen ? categories : [selectedCategory]).map(category => (
                 <button
                   key={category}
-                  onClick={() => { setSelectedCategory(category); setSearchTerm('') }}
+                  onClick={() => { setSelectedCategory(category); setSearchTerm(''); setCategoriesOpen(false) }}
                   className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
                     selectedCategory === category
                       ? 'bg-blue-600 text-white'
@@ -4650,6 +4652,13 @@ export default function RestaurantPOS() {
                   {getCategoryLabel(category)}
                 </button>
               ))}
+              <button
+                onClick={() => setCategoriesOpen(v => !v)}
+                className="px-3 py-2 rounded-lg text-sm font-medium border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:border-blue-400 hover:text-blue-500 transition-colors"
+                aria-expanded={categoriesOpen}
+              >
+                {categoriesOpen ? '▴ Fewer' : `▾ Categories (${categories.length - 1})`}
+              </button>
               {/* POS Quick-Edit Mode (MBM-290) — moved here (MBM-291 follow-up) to
                   fill the empty cells the category grid leaves after "R710 WiFi"
                   on the last row, instead of crowding the header action bar. */}

@@ -131,7 +131,7 @@ function ReceiptHistoryPageContent() {
   const [openGroup, setOpenGroup] = useState<string | null>(null)
   const groupRef = useRef<{ by: string; key: string } | null>(null)
   const { useServerTime } = useTimeDisplay()
-  const { hasPermissionInBusiness, isSystemAdmin } = useBusinessPermissionsContext()
+  const { hasPermissionInBusiness, isSystemAdmin, currentBusinessId } = useBusinessPermissionsContext()
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   // Mobile receipt cards — which ones have their "+N more items" expanded
   const [expandedItemsIds, setExpandedItemsIds] = useState<Set<string>>(new Set())
@@ -187,12 +187,13 @@ function ReceiptHistoryPageContent() {
     resetToDefault: resetPageSizeToDefault,
   } = usePageSize()
 
-  // Get businessId from URL params or localStorage
+  // Get businessId from URL params, else the business selected in the header
+  // (a ⭐ favourite opens /universal/receipts without ?businessId)
   useEffect(() => {
     const urlBusinessId = searchParams.get('businessId')
     const storedBusinessId = localStorage.getItem('lastAccessedBusinessId')
-    setBusinessId(urlBusinessId || storedBusinessId || null)
-  }, [searchParams])
+    setBusinessId(urlBusinessId || currentBusinessId || storedBusinessId || null)
+  }, [searchParams, currentBusinessId])
 
   // Deep link from elsewhere (e.g. vehicle-service job detail's "View Receipt")
   // straight to one receipt, instead of just landing on the unfiltered list.

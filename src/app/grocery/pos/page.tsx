@@ -182,6 +182,8 @@ function GroceryPOSContent() {
   const [deskProductsLoading, setDeskProductsLoading] = useState(true)
   const [pinnedCategoryKeys, setPinnedCategoryKeys] = useState<Set<string>>(new Set())
   const [showMoreCategories, setShowMoreCategories] = useState(false)
+  // Category tabs folded to the selected one ("All" at first); ▾ Categories opens them
+  const [categoriesOpen, setCategoriesOpen] = useState(false)
   const [moreCategorySearch, setMoreCategorySearch] = useState('')
   const VISIBLE_CATEGORY_LIMIT = 10
   const [manualCart, setManualCart] = useState<ManualCartItem[]>([])
@@ -3688,10 +3690,10 @@ function GroceryPOSContent() {
                 >
                   {/* Category tabs + More button */}
                   <div className="flex flex-wrap gap-2 mb-2">
-                    {visibleTabs.map(tab => (
+                    {(categoriesOpen ? visibleTabs : [visibleTabs.find(t => t.key === activeTab) || { key: activeTab, label: 'Category' }]).map(tab => (
                       <div key={tab.key} className="relative flex-shrink-0">
                         <button
-                          onClick={() => { setSelectedCategory(tab.key === '__all__' ? null : tab.key); setDeskSearchTerm(''); setShowMoreCategories(false) }}
+                          onClick={() => { setSelectedCategory(tab.key === '__all__' ? null : tab.key); setDeskSearchTerm(''); setShowMoreCategories(false); setCategoriesOpen(false) }}
                           className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
                             activeTab === tab.key
                               ? 'bg-blue-600 text-white'
@@ -3701,7 +3703,7 @@ function GroceryPOSContent() {
                           {tab.label}
                         </button>
                         {/* Unpin button for pinned categories */}
-                        {tab.pinned && (
+                        {tab.pinned && categoriesOpen && (
                           <button
                             onClick={(e) => { e.stopPropagation(); setPinnedCategoryKeys(prev => { const s = new Set(prev); s.delete(tab.key); return s }) }}
                             className="absolute -top-1 -right-1 w-4 h-4 bg-gray-500 hover:bg-red-500 text-white rounded-full text-xs flex items-center justify-center leading-none"
@@ -3711,8 +3713,17 @@ function GroceryPOSContent() {
                       </div>
                     ))}
 
+                    {/* Open / fold the category tabs */}
+                    <button
+                      onClick={() => { setCategoriesOpen(v => !v); setShowMoreCategories(false) }}
+                      className="flex-shrink-0 px-3 py-2 rounded-lg text-sm font-medium border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:border-blue-400 hover:text-blue-500 transition-colors"
+                      aria-expanded={categoriesOpen}
+                    >
+                      {categoriesOpen ? '▴ Fewer' : `▾ Categories (${visibleCategories.length + hiddenCategories.length})`}
+                    </button>
+
                     {/* More button — shows hidden categories */}
-                    {hiddenCategories.length > 0 && (
+                    {categoriesOpen && hiddenCategories.length > 0 && (
                       <div className="relative flex-shrink-0" data-more-categories="true">
                         <button
                           onClick={() => setShowMoreCategories(v => !v)}
@@ -3748,6 +3759,7 @@ function GroceryPOSContent() {
                                     setDeskSearchTerm('')
                                     setShowMoreCategories(false)
                                     setMoreCategorySearch('')
+                                    setCategoriesOpen(false)
                                   }}
                                   className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm hover:bg-blue-50 dark:hover:bg-blue-900/20 text-left transition-colors"
                                 >
