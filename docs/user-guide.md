@@ -16117,6 +16117,7 @@ Each report:
 
 ## 88. About MBM — Which Version Am I On?
 
+- **Before signing in,** the version shows under the sign-in button on the home page (e.g. *MBM 2.0.0 · POS app 1.0.45 · R710 agent 0.4.23*); tap it for details.
 - **Open it:** your initials (top right) → **ℹ️ About MBM**. The version also shows small at the bottom of the side menu (e.g. *MBM 2.0.0*); tap it for the same window.
 - **What it shows:** MBM's version (read it out when you call for help), when it was built, and the **POS app** and **R710 agent** versions this server goes with. Tills must run exactly those. A till that is behind asks to update by itself.
 - **On a till,** it also shows that till's POS app version: ✅ when it matches, ⚠️ when it needs updating.

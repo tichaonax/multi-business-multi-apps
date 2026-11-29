@@ -21,10 +21,11 @@ function migrations(): { count: number; last: string } | null {
   } catch { return null }
 }
 
+// Public: the sign-in page shows the version too. Version numbers only, as
+// /api/public/electron/latest-version already gives; the commit and the
+// migrations count are for signed-in users.
 export async function GET() {
   const user = await getServerUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
   const release = getReleaseInfo()
   let pos: { version: string; agentVersion: string | null } | null = null
   try { pos = expectedVersions() } catch { /* not shipped */ }
@@ -34,10 +35,10 @@ export async function GET() {
     data: {
       version: release.version.split('+')[0], // e.g. 2.0.0
       build: release.version,                 // e.g. 2.0.0+20261130-0412.1a2b3c4d
-      commit: release.commit,
+      commit: user ? release.commit : null,
       builtAt: release.builtAt,
       packaged: release.source === 'release.json', // false: a build from a checkout (workstation)
-      migrations: migrations(),
+      migrations: user ? migrations() : null,
       posApp: pos?.version ?? null,
       r710Agent: pos?.agentVersion ?? null,
     },

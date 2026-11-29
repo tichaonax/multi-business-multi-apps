@@ -11,6 +11,7 @@ import { useBusinessPermissionsContext } from '@/contexts/business-permissions-c
 import { CardScanOverlay } from '@/components/clock-in/card-scan-overlay'
 import { SwitchBusinessModal } from '@/components/electron/switch-business-modal'
 import { getDefaultPagePath } from '@/lib/business-default-pages'
+import { LandingVersion } from '@/components/layout/about-mbm-modal' // MBM-381
 
 export default function HomePage() {
   const { data: session, status } = useSession()
@@ -176,6 +177,8 @@ export default function HomePage() {
           <div className="text-sm text-secondary">
             Secure • Role-based Access • Multi-tenant
           </div>
+          {/* MBM-381: the version, before anyone signs in */}
+          <LandingVersion />
         </div>
       </div>
       {showSwitchBusiness && (

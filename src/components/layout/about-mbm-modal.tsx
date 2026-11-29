@@ -26,7 +26,8 @@ function loadVersion(): Promise<MbmVersion | null> {
       .then(r => (r.ok ? r.json() : null))
       .then(j => (j?.data as MbmVersion) ?? null)
       .catch(() => null)
-    cached.then(v => { if (!v) cached = null }) // try again next time
+    // try again next time: failed, or signed out (no commit; sign-in doesn't reload the page)
+    cached.then(v => { if (!v || !v.commit) cached = null })
   }
   return cached
 }
@@ -45,6 +46,23 @@ export function MbmVersionLine({ onClick }: { onClick?: () => void }) {
     <button type="button" onClick={onClick} className="block w-full text-left text-[11px] text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 py-1" title="About MBM">
       MBM {v.version}{v.packaged ? '' : ' (development build)'}
     </button>
+  )
+}
+
+/** The sign-in page: "MBM 2.0.0 · POS app 1.0.45 · R710 agent 0.4.23", opening About MBM */
+export function LandingVersion() {
+  const v = useMbmVersion()
+  const [open, setOpen] = useState(false)
+  if (!v) return null
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="mt-2 text-xs text-secondary opacity-70 hover:opacity-100" title="About MBM">
+        MBM {v.version}{v.packaged ? '' : ' (development build)'}
+        {v.posApp && <> · POS app {v.posApp}</>}
+        {v.r710Agent && <> · R710 agent {v.r710Agent}</>}
+      </button>
+      <AboutMbmModal isOpen={open} onClose={() => setOpen(false)} isAdmin={false} />
+    </>
   )
 }
 
