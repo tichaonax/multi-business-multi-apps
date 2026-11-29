@@ -22,7 +22,7 @@ $TimingsFile = Join-Path $State 'rebuild-timings.json'
 $Steps = @(
   @{ key = 'migrate'; label = 'Updating the database'; default = 20 },
   @{ key = 'build'; label = 'Building the new version'; default = 540 },
-  @{ key = 'start'; label = 'Starting MBM'; default = 60 }
+  @{ key = 'start'; label = 'Starting MBM'; default = 300 }   # the service migrates, seeds and checks the build first (~5 min)
 )
 $stepAt = @{}
 $maint = $null
@@ -82,7 +82,7 @@ Set-Status 'start'
 Start-Service $Service
 (Get-Service $Service).Status
 # the new build takes the port from the page as it starts; wait for MBM itself
-$deadline = (Get-Date).AddMinutes(5)
+$deadline = (Get-Date).AddMinutes(10)
 do { Start-Sleep 5; $h = Health } while (-not ($h -match '"status"\s*:\s*"healthy"') -and (Get-Date) -lt $deadline)
 if ($h -match '"status"\s*:\s*"healthy"') {
   "MBM answers"
@@ -98,6 +98,6 @@ if ($h -match '"status"\s*:\s*"healthy"') {
     }
     [IO.File]::WriteAllText($TimingsFile, ($t | ConvertTo-Json -Compress))
   } catch {}
-} else { "MBM didn't answer within 5 minutes: see the service logs" }
+} else { "MBM didn't answer within 10 minutes: see the service logs" }
 Stop-Maintenance
 "downtime: $([int]((Get-Date)-$t0).TotalMinutes)m"
