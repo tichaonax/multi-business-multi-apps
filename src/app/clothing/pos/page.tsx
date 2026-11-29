@@ -513,15 +513,16 @@ export default function ClothingPOSPage() {
         <BusinessTypeRoute requiredBusinessType="clothing">
           <div className="min-h-screen page-background">
             {/* Compact header bar */}
-            <div className="flex items-center justify-between gap-2 px-3 sm:px-4 lg:px-6 py-2 border-b border-gray-200 dark:border-gray-700">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 sm:px-4 lg:px-6 py-2 border-b border-gray-200 dark:border-gray-700">
               <h1 className="text-base font-bold text-primary">Advanced POS — {currentBusiness?.businessName}</h1>
               {/* MBM-299 — collapsed by default (mobile + desktop), matching
                   the same treatment applied to grocery/restaurant POS. */}
               {/* MBM-360: shortcuts, always visible */}
-              <div className="flex items-start gap-2">
+              <div className="flex items-start gap-2 w-full sm:w-auto min-w-0">
               <PosQuickLinks businessType="clothing" businessId={currentBusinessId} className="shrink-0 pt-0.5" />
               <CollapsibleSection className="flex-1 min-w-0" title="POS Mode & Tools" icon="🛠️">
-              <div className="flex items-center gap-2">
+              {/* MBM-378: the buttons wrap instead of running off a phone screen */}
+              <div className="flex flex-wrap items-center gap-2">
                 {hasPermission('canEnterManualOrders') && (
                   <button
                     onClick={() => setPosMode('manual')}

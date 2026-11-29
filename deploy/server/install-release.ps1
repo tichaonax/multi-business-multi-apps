@@ -19,6 +19,10 @@
      restarting once if it's the old one;
   8. keeps the last 3 previous releases.
   Something wrong after step 5: rollback-release.ps1 puts the previous one back.
+  MBM-379: from step 5 until the new version answers, maintenance-page.js (next
+  to this script) answers on the app's address with an "MBM is being updated"
+  page, its progress from $Root\state\deploy-status.json; the app takes the
+  port back from it as it starts. Step times are kept for the estimate.
 #>
 param(
   [string]$Zip = '',
@@ -37,7 +41,77 @@ $Keep = @('.env.local', 'certs', 'data', 'config\service-config.json', 'backups'
 function Step($t) { Write-Host ""; Write-Host "== $t" -ForegroundColor Cyan }
 function Ok($t) { Write-Host "  OK    $t" -ForegroundColor Green }
 function Warn($t) { Write-Host "  WARN  $t" -ForegroundColor Yellow }
-function Halt($t) { Write-Host ""; Write-Host "  STOP  $t" -ForegroundColor Red; exit 1 }
+function Halt($t) { Stop-Maintenance; Write-Host ""; Write-Host "  STOP  $t" -ForegroundColor Red; exit 1 }
+
+# ---- MBM-379: the "MBM is being updated" page while the app is down
+$State = Join-Path $Root 'state'
+$StatusFile = Join-Path $State 'deploy-status.json'
+$TimingsFile = Join-Path $State 'deploy-timings.json'
+$script:maintProc = $null
+$script:stepAt = @{}
+$DownSteps = @(
+  @{ key = 'switch'; label = 'Installing the new version'; default = 30 },
+  @{ key = 'migrate'; label = 'Updating the database'; default = 30 },
+  @{ key = 'start'; label = 'Starting MBM'; default = 90 }
+)
+function Expected-Sec($key, $default) {
+  try {
+    $t = Get-Content -Raw $TimingsFile | ConvertFrom-Json
+    $runs = @($t.$key) | Where-Object { $_ -gt 0 }
+    if ($runs.Count) { return [int](($runs | Measure-Object -Average).Average) }
+  } catch {}
+  return $default
+}
+function Set-DeployStatus($key) {
+  try {
+    if (-not (Test-Path $State)) { New-Item -ItemType Directory $State -Force | Out-Null }
+    $now = (Get-Date).ToUniversalTime().ToString('o')
+    $script:stepAt[$key] = Get-Date
+    if (-not $script:deployStartedAt) { $script:deployStartedAt = $now }
+    $status = @{
+      title = 'MBM is being updated'; startedAt = $script:deployStartedAt; current = $key; currentStartedAt = $now
+      steps = @($DownSteps | ForEach-Object { @{ key = $_.key; label = $_.label; expectedSec = (Expected-Sec $_.key $_.default) } })
+    }
+    [IO.File]::WriteAllText($StatusFile, ($status | ConvertTo-Json -Depth 4 -Compress))
+  } catch { Warn "couldn't write the update status ($($_.Exception.Message))" }
+}
+function Start-Maintenance {
+  $js = Join-Path $PSScriptRoot 'maintenance-page.js'
+  if (-not (Test-Path $js)) { Warn "maintenance-page.js is missing next to this script: no 'being updated' page"; return }
+  try {
+    # working folder C:\MBM, not the app folder: the app folder is moved next
+    $script:maintProc = Start-Process node -ArgumentList @("`"$js`"", '--app', "`"$App`"", '--status', "`"$StatusFile`"") -WorkingDirectory $Root -WindowStyle Hidden -PassThru
+    $port = EnvValue (Join-Path $App '.env.local') 'PORT'; if (-not $port) { $port = '8080' }
+    for ($i = 0; $i -lt 15; $i++) {
+      Start-Sleep 1
+      foreach ($scheme in 'https', 'http') {
+        $j = (& curl.exe -sk --max-time 3 "${scheme}://127.0.0.1:$port/api/health") 2>$null
+        if ($j -match '"maintenance"\s*:\s*true') { Ok "the 'being updated' page answers on port $port"; return }
+      }
+      if ($script:maintProc.HasExited) { break }
+    }
+    Warn "the 'being updated' page didn't start: users see 'can't be reached' until MBM is back"
+  } catch { Warn "the 'being updated' page didn't start ($($_.Exception.Message))" }
+}
+function Stop-Maintenance {
+  if ($script:maintProc -and -not $script:maintProc.HasExited) { try { Stop-Process -Id $script:maintProc.Id -Force -ErrorAction Stop } catch {} }
+  $script:maintProc = $null
+  if ($StatusFile -and (Test-Path $StatusFile)) { Remove-Item $StatusFile -Force -ErrorAction SilentlyContinue }
+}
+function Save-Timings {
+  try {
+    $t = @{}
+    if (Test-Path $TimingsFile) { $o = Get-Content -Raw $TimingsFile | ConvertFrom-Json; foreach ($p in $o.PSObject.Properties) { $t[$p.Name] = @($p.Value) } }
+    $keys = @($DownSteps | ForEach-Object { $_.key })
+    for ($i = 0; $i -lt $keys.Count; $i++) {
+      $k = $keys[$i]; if (-not $script:stepAt[$k]) { continue }
+      $end = if ($i + 1 -lt $keys.Count -and $script:stepAt[$keys[$i + 1]]) { $script:stepAt[$keys[$i + 1]] } else { Get-Date }
+      $sec = [int]($end - $script:stepAt[$k]).TotalSeconds
+      $t[$k] = @(@($t[$k]) + $sec | Where-Object { $_ -ne $null } | Select-Object -Last 5)
+    }
+    [IO.File]::WriteAllText($TimingsFile, ($t | ConvertTo-Json -Compress))
+  } catch {}
+}
 function EnvValue($file, $name) {
   $m = Select-String -Path $file -Pattern "^\s*$name\s*=\s*(.*)$" | Select-Object -Last 1
   if ($m) { $m.Matches[0].Groups[1].Value.Trim().Trim('"').Trim("'") } else { $null }
@@ -119,6 +193,7 @@ if ($LASTEXITCODE -eq 2) { Ok "the database is empty: nothing to back up" }
 elseif ($LASTEXITCODE -ne 0) { Halt "the backup failed: nothing was changed." }
 
 Step "5. Switch"
+Set-DeployStatus 'switch'
 $svc = Get-CimInstance Win32_Service -Filter "Name='$Service'" -ErrorAction SilentlyContinue
 if ($svc -and $svc.State -ne 'Stopped') {
   Stop-Service $Service -Force
@@ -130,6 +205,7 @@ if ($svc -and $svc.State -ne 'Stopped') {
 # Node processes still running from the app folder hold its files
 Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine -like "*$App*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep 2
+Start-Maintenance
 if (-not (Test-Path $Prev)) { New-Item -ItemType Directory $Prev | Out-Null }
 $oldName = if ($old) { $old.name } elseif (Test-Path (Join-Path $App '.git')) { 'git-checkout' } else { 'settings' }
 $keptAt = Join-Path $Prev ($oldName + '-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
@@ -143,6 +219,7 @@ try {
   Warn "the switch failed ($($_.Exception.Message)): putting the previous release back"
   if (Test-Path $App) { Move-Kept $App $keptAt; Remove-Item $App -Recurse -Force }
   Move-Item $keptAt $App
+  Stop-Maintenance
   if ($svc) { Start-Service $Service }
   Halt "the previous release is back and running. Send the lines above to the AI."
 }
@@ -150,6 +227,7 @@ Set-Content -Path (Join-Path $keptAt 'KEPT.txt') -Value "Replaced by $($new.name
 Ok "installed in $App; the previous one is in $keptAt"
 
 Step "6. Migrations"
+Set-DeployStatus 'migrate'
 Push-Location $App
 try {
   & node node_modules\prisma\build\index.js migrate deploy
@@ -161,7 +239,9 @@ if ($migExit -ne 0) {
 Ok "migrations applied"
 
 Step "7. Start"
+Set-DeployStatus 'start'
 if ($NoStart -or -not $svc) {
+  Stop-Maintenance
   if (-not $svc) { Warn "the MBM service is not installed yet: 05-install.ps1 installs it" }
   else { Warn "not started (-NoStart)" }
 } else {
@@ -176,6 +256,8 @@ if ($NoStart -or -not $svc) {
     if ($running -ne $want) { Halt ("the server answers " + $(if ($running) { $running } else { "nothing" }) + ", not " + $want + ". Logs: $App\windows-service\daemon\*.log. rollback-release.ps1 puts the previous release back.") }
   }
   Ok "the server answers $running"
+  Stop-Maintenance   # it has handed the port over; this only tidies up
+  Save-Timings
 }
 
 Step "8. Clean-up"

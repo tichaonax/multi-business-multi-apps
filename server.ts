@@ -92,6 +92,25 @@ const sslOptions = useHttps ? {
   },
 } : null
 
+// MBM-379: while a release installs, deploy/server/maintenance-page.js answers
+// on this port with an "MBM is being updated" page. Once the app is ready it
+// asks it to let go of the port, so the gap is a moment. No stand-in running:
+// the request fails at once and nothing changes.
+function releaseMaintenancePage(): Promise<void> {
+  return new Promise(resolve => {
+    const mod = useHttps ? require('https') : require('http')
+    const req = mod.get({ host: '127.0.0.1', port, path: '/__mbm-maintenance/handoff', rejectUnauthorized: false, timeout: 3000 }, (res: any) => {
+      res.resume()
+      res.on('end', () => {
+        if (res.statusCode === 200) console.log('[Server] the "being updated" page let go of the port')
+        setTimeout(resolve, res.statusCode === 200 ? 500 : 0)
+      })
+    })
+    req.on('timeout', () => req.destroy())
+    req.on('error', () => resolve())
+  })
+}
+
 // Initialize Next.js app
 const app = next({ dev, hostname, port })
 const handle = app.getRequestHandler()
@@ -163,12 +182,13 @@ app.prepare().then(() => {
   // by default; see src/lib/background-jobs.ts).
   startBackgroundJobs()
 
-  // Start listening
-  httpServer.listen(port, () => {
+  // Start listening — first asking the "being updated" stand-in (MBM-379,
+  // deploy/server/maintenance-page.js), if one holds the port, to let go
+  releaseMaintenancePage().then(() => httpServer.listen(port, () => {
     const protocol = useHttps ? 'https' : 'http'
     console.log(`> Ready on ${protocol}://${hostname}:${port}`)
     console.log(`> Socket.io ready for connections`)
-  })
+  }))
 
   // Graceful shutdown
   const gracefulShutdown = () => {

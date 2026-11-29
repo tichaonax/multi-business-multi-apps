@@ -447,6 +447,14 @@ else {
 }
 $Phases['copy'] = Took $c0
 
+# MBM-379: the server's install script and its "being updated" page come from
+# here each time, so a server never runs an older copy
+foreach ($f in 'install-release.ps1', 'maintenance-page.js') {
+  & scp.exe @(SshArgs $t) (Join-Path $PSScriptRoot "server\$f") "$($t.user)@$($t.host):C:/MBM/setup/$f"
+  if ($LASTEXITCODE -ne 0) { Halt "copying $f to C:\MBM\setup failed: nothing was installed." }
+}
+Ok "install-release.ps1 and maintenance-page.js updated in C:\MBM\setup"
+
 # ---------------------------------------------------------------- install
 Step "Installing on $($t.name) (install-release.ps1: backup, switch, migrations, start)"
 $i0 = Get-Date
