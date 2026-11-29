@@ -13,7 +13,12 @@
 //     server.ts calls it just before it takes the port; this server then
 //     lets go of the port and exits, so the gap is a moment, not a minute.
 //
-// node maintenance-page.js --app <app folder> --status <deploy-status.json>
+//   - and, as a fallback, it watches for the app on IPv6 loopback ([::1]),
+//     where only the app can be (this server is IPv4 only, and Windows lets the
+//     app bind [::] beside it): once MBM answers there, it lets go too. This
+//     covers a hand-over that didn't arrive and releases without one.
+//
+// node maintenance-page.js --app <app folder> --status <deploy-status.json> [--log <file>]
 // The status file (written by the install script) is read on every request:
 //   { "title": "...", "startedAt": ISO, "steps": [{ "key", "label", "expectedSec" }],
 //     "current": "<key>", "currentStartedAt": ISO }
@@ -28,6 +33,12 @@ const { X509Certificate } = require('crypto')
 const arg = name => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : null }
 const appDir = arg('--app') || process.cwd()
 const statusFile = arg('--status')
+const logFile = arg('--log')
+function log(msg) {
+  console.log('[maintenance] ' + msg)
+  if (logFile) try { fs.appendFileSync(logFile, new Date().toISOString() + ' ' + msg + '\n') } catch {}
+}
+process.on('uncaughtException', e => { log('error: ' + ((e && e.stack) || e)); process.exit(1) })
 
 function envValue(name) {
   try {
@@ -138,19 +149,22 @@ function check(){
 show(__PROGRESS__); setInterval(check, 5000)
 </script></body></html>`
 
-let server
+let server, leaving = false
+function letGo(why) {
+  if (leaving) return
+  leaving = true
+  log('letting go of the port: ' + why)
+  server.close(() => process.exit(0))
+  if (server.closeAllConnections) server.closeAllConnections()
+  setTimeout(() => process.exit(0), 3000).unref()
+}
 function handler(req, res) {
   const url = (req.url || '/').split('?')[0]
   const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
   if (url === '/__mbm-maintenance/handoff') {
-    if (!local) { res.writeHead(403); res.end(); return }
+    if (!local) { log('hand-over refused: from ' + req.socket.remoteAddress); res.writeHead(403); res.end(); return }
     res.writeHead(200, { 'content-type': 'text/plain' }); res.end('ok')
-    // let go of the port for the app, then exit
-    setImmediate(() => {
-      server.close(() => process.exit(0))
-      if (server.closeAllConnections) server.closeAllConnections()
-      setTimeout(() => process.exit(0), 3000).unref()
-    })
+    setImmediate(() => letGo('the app asked (hand-over)'))
     return
   }
   const p = progress()
@@ -165,7 +179,17 @@ function handler(req, res) {
 }
 
 server = useHttps ? https.createServer(sslOptions, handler) : http.createServer(handler)
-server.on('error', e => { console.error('[maintenance] ' + e.message); process.exit(1) })
-server.listen(port, '0.0.0.0', () => console.log(`[maintenance] answering on ${useHttps ? 'https' : 'http'}://0.0.0.0:${port} (status: ${statusFile || 'none'})`))
+server.on('error', e => { log('error: ' + e.message); process.exit(1) })
+server.listen(port, '0.0.0.0', () => log(`answering on ${useHttps ? 'https' : 'http'}://0.0.0.0:${port} (status: ${statusFile || 'none'})`))
+
+// fallback: MBM answering on [::1] means it is up (this server is IPv4 only)
+setInterval(() => {
+  if (leaving) return
+  const req = (useHttps ? https : http).get({ host: '::1', port, path: '/api/health', rejectUnauthorized: false, timeout: 2000 }, res => {
+    res.resume(); letGo('MBM answers on [::1] (status ' + res.statusCode + ')')
+  })
+  req.on('timeout', () => req.destroy())
+  req.on('error', () => {})
+}, 3000)
 // never outlive a forgotten install by long
 setTimeout(() => process.exit(0), 6 * 60 * 60 * 1000).unref()

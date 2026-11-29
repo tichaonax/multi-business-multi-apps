@@ -65,7 +65,7 @@ Start-Sleep 1
 
 # the "being updated" page on MBM's address while it is down
 $js = Join-Path $Repo 'deploy\server\maintenance-page.js'
-$maint = Start-Process node -ArgumentList @("`"$js`"", '--app', "`"$Repo`"", '--status', "`"$StatusFile`"") -WorkingDirectory $State -WindowStyle Hidden -PassThru
+$maint = Start-Process node -ArgumentList @("`"$js`"", '--app', "`"$Repo`"", '--status', "`"$StatusFile`"", '--log', "`"$State\maintenance-page.log`"") -WorkingDirectory $State -WindowStyle Hidden -PassThru
 for ($i = 0; $i -lt 10; $i++) { Start-Sleep 1; if ((Health) -match '"maintenance"\s*:\s*true') { "the 'being updated' page answers"; break } }
 
 "== migrate"

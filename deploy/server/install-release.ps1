@@ -80,7 +80,7 @@ function Start-Maintenance {
   if (-not (Test-Path $js)) { Warn "maintenance-page.js is missing next to this script: no 'being updated' page"; return }
   try {
     # working folder C:\MBM, not the app folder: the app folder is moved next
-    $script:maintProc = Start-Process node -ArgumentList @("`"$js`"", '--app', "`"$App`"", '--status', "`"$StatusFile`"") -WorkingDirectory $Root -WindowStyle Hidden -PassThru
+    $script:maintProc = Start-Process node -ArgumentList @("`"$js`"", '--app', "`"$App`"", '--status', "`"$StatusFile`"", '--log', "`"$(Join-Path $Root 'logs\maintenance-page.log')`"") -WorkingDirectory $Root -WindowStyle Hidden -PassThru
     $port = EnvValue (Join-Path $App '.env.local') 'PORT'; if (-not $port) { $port = '8080' }
     for ($i = 0; $i -lt 15; $i++) {
       Start-Sleep 1

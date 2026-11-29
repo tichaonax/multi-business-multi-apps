@@ -102,12 +102,16 @@ function releaseMaintenancePage(): Promise<void> {
     const req = mod.get({ host: '127.0.0.1', port, path: '/__mbm-maintenance/handoff', rejectUnauthorized: false, timeout: 3000 }, (res: any) => {
       res.resume()
       res.on('end', () => {
-        if (res.statusCode === 200) console.log('[Server] the "being updated" page let go of the port')
+        console.log(res.statusCode === 200 ? '[Server] the "being updated" page let go of the port' : `[Server] "being updated" page hand-over answered ${res.statusCode}`)
         setTimeout(resolve, res.statusCode === 200 ? 500 : 0)
       })
     })
     req.on('timeout', () => req.destroy())
-    req.on('error', () => resolve())
+    req.on('error', (e: any) => {
+      // nothing on the port (the usual case) is not worth a line
+      if (e?.code !== 'ECONNREFUSED') console.log('[Server] "being updated" page hand-over failed:', e?.code || e?.message)
+      resolve()
+    })
   })
 }
 
