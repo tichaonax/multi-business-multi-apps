@@ -25,6 +25,17 @@ import { subscribeChatBadge, ChatBadgeState } from '@/lib/chat-badge'
 import { FarmCameraStrip } from '@/components/farm-cameras/farm-camera-strip'
 import { FarmAlertButton } from '@/components/farm-cameras/farm-alert-button'
 import { MyShortcutsMenu } from '@/components/shortcuts/my-shortcuts'
+
+// MBM-377: a business name short enough for a phone header: the first word
+// (up to 8 letters) and the initials of the rest, e.g. "HXI Fashions" -> "HXI F",
+// "Mvimvi Groceries" -> "Mvimvi G".
+function shortBusinessName(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return name
+  const first = words[0].length > 8 ? words[0].slice(0, 7) + '…' : words[0]
+  const initials = words.slice(1, 3).map(w => w[0].toUpperCase()).join('')
+  return initials ? `${first} ${initials}` : first
+}
 import { ComplianceDigestSections, parseComplianceDigest, formatAlertTimestamp } from '@/components/vehicles/license-compliance-digest'
 
 interface GlobalHeaderProps {
@@ -484,7 +495,7 @@ export function GlobalHeader({ title, showBreadcrumb = true }: GlobalHeaderProps
       <div className="px-3 sm:px-4 lg:px-6 xl:px-8">
         <div className="flex justify-between items-center h-14 sm:h-16">
           {/* Left side - Logo and Navigation */}
-          <div className="flex items-center space-x-2 sm:space-x-8 min-w-0 shrink">
+          <div className="flex items-center space-x-2 sm:space-x-8 shrink-0 sm:shrink sm:min-w-0">
             {/* Hamburger + mobile chat toggle are grouped tightly in their own
                 flex (gap-0.5) rather than riding the outer space-x-2/8 rule,
                 so the pair hugs the left edge instead of spreading out and
@@ -512,7 +523,7 @@ export function GlobalHeader({ title, showBreadcrumb = true }: GlobalHeaderProps
                 <button
                   type="button"
                   onClick={() => window.dispatchEvent(new CustomEvent('chat:open'))}
-                  className={`lg:hidden relative shrink-0 w-9 h-9 flex items-center justify-center rounded-full text-white transition-colors ${
+                  className={`lg:hidden relative shrink-0 w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-full text-white transition-colors ${
                     chatBadge.unreadDirect > 0
                       ? 'bg-rose-600 hover:bg-rose-700'
                       : chatBadge.unread > 0
@@ -573,12 +584,12 @@ export function GlobalHeader({ title, showBreadcrumb = true }: GlobalHeaderProps
           <FarmCameraStrip placement="inline" />
 
           {/* Right side - Business context, Theme toggle and User menu */}
-          <div className="flex items-center space-x-1 sm:space-x-4 shrink-0 pr-1 sm:pr-0">
+          <div className="flex items-center space-x-0 sm:space-x-4 min-w-0 shrink sm:shrink-0 pr-0">
             {/* MBM-360: the user's own most used pages */}
             {session?.user && isAuthenticated && <MyShortcutsMenu />}
             {/* Business context indicator for all users */}
             {session?.user && isAuthenticated && currentBusiness && (
-              <div className="relative">
+              <div className="relative min-w-0">
                 <button
                   onClick={(e) => {
                     e.stopPropagation()
@@ -597,7 +608,7 @@ export function GlobalHeader({ title, showBreadcrumb = true }: GlobalHeaderProps
                       setShowBusinessMenu(true)
                     }
                   }}
-                  className="flex items-center space-x-1 sm:space-x-2 px-2 sm:px-3 py-1.5 sm:py-2 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/30 hover:border-blue-300 dark:hover:border-blue-700 transition-colors cursor-pointer"
+                  className="flex items-center min-w-0 max-w-full space-x-1 sm:space-x-2 px-1.5 sm:px-3 py-1.5 sm:py-2 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/30 hover:border-blue-300 dark:hover:border-blue-700 transition-colors cursor-pointer"
                   title={
                     rentIndicator.hasRentAccount
                       ? `${currentBusiness.businessName} · Rent fund: $${rentIndicator.balance.toFixed(2)} (${rentIndicator.fundingPercent}% of $${rentIndicator.monthlyRentAmount.toFixed(2)}) · Due day ${rentIndicator.rentDueDay}`
@@ -606,9 +617,13 @@ export function GlobalHeader({ title, showBreadcrumb = true }: GlobalHeaderProps
                   onMouseEnter={handleBusinessMenuEnter}
                   onMouseLeave={handleBusinessMenuLeave}
                 >
-                  <span className="text-blue-600 dark:text-blue-400 text-sm sm:text-base">🏢</span>
-                  <div className="text-left">
-                    <div className="font-medium text-blue-900 dark:text-blue-100 text-[10px] sm:text-sm max-w-[72px] sm:max-w-32 lg:max-w-48 truncate">
+                  <span className="hidden sm:inline text-blue-600 dark:text-blue-400 text-sm sm:text-base">🏢</span>
+                  <div className="text-left min-w-0">
+                    {/* MBM-377: phones show a short name (first word + initials, e.g. "HXI F"); the full name is in the title */}
+                    <div className="sm:hidden font-semibold text-blue-900 dark:text-blue-100 text-xs truncate">
+                      {shortBusinessName(currentBusiness.businessName)}
+                    </div>
+                    <div className="hidden sm:block font-medium text-blue-900 dark:text-blue-100 text-sm max-w-32 lg:max-w-48 truncate">
                       {currentBusiness.businessName}
                     </div>
                     <div className="hidden sm:block text-xs text-blue-600 dark:text-blue-400">
@@ -939,7 +954,7 @@ export function GlobalHeader({ title, showBreadcrumb = true }: GlobalHeaderProps
                   >
                     <Link
                       href="/admin/pending-actions"
-                      className="relative flex p-2 rounded-md text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                      className="relative flex p-1.5 sm:p-2 rounded-md text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
                     >
                       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
@@ -1375,7 +1390,7 @@ export function GlobalHeader({ title, showBreadcrumb = true }: GlobalHeaderProps
                     onMouseLeave={() => { notifHideTimer.current = setTimeout(() => { setShowNotifPanel(false); setNotifSearch('') }, 150) }}
                   >
                     <button
-                      className="relative flex p-2 rounded-md text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                      className="relative flex p-1.5 sm:p-2 rounded-md text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
                       onClick={() => setShowNotifPanel(v => !v)}
                     >
                       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2058,7 +2073,7 @@ function UserDropdown({ user, showMenu, setShowMenu, onQuickActivity, onTestBarc
         }}
         onMouseEnter={handleUserMenuEnter}
         onMouseLeave={handleUserMenuLeave}
-        className="flex items-center space-x-1 sm:space-x-3 text-sm rounded-md p-1 sm:p-2 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+        className="flex items-center space-x-1 sm:space-x-3 text-sm rounded-md p-0.5 sm:p-2 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
       >
         <div className="w-8 h-8 rounded-full shrink-0 overflow-hidden bg-blue-600 flex items-center justify-center text-white font-medium text-sm">
           {profilePhotoUrl ? (

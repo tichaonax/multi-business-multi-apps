@@ -12,7 +12,7 @@ export function FarmAlertButton() {
   return (
     <button
       onClick={() => (alerts.panel === 'open' ? alerts.closeAlerts() : alerts.openAlerts())}
-      className={`relative flex items-center gap-1 px-2 py-1.5 rounded-md text-sm transition-colors ${
+      className={`relative flex items-center gap-1 px-1.5 sm:px-2 py-1.5 rounded-md text-sm transition-colors ${
         n > 0
           ? 'border border-amber-400 text-gray-900 dark:text-white hover:bg-amber-50 dark:hover:bg-amber-900/20'
           : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'

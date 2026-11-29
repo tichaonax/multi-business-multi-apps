@@ -10,6 +10,7 @@ All detailed project plans live in `ai-contexts/project-plans/`.
 
 | ID | Title | File | Status |
 |----|-------|------|--------|
+| MBM-377 | Mobile header fits: menu no longer covered; short business name ("HXI F"); icons closer together | [view](ai-contexts/project-plans/review/projectplan-MBM-377-mobile-header-fit-2026-11-29.md) | 🛠️ built |
 | MBM-376 | Deploy: copy to the server carries on where a cut copy stopped (sftp reput, 5 automatic tries); cut copies of other releases cleared | [view](ai-contexts/project-plans/review/projectplan-MBM-376-deploy-copy-resume-2026-11-29.md) | 🛠️ built, untested on a server |
 | MBM-375 | Inventory Analytics reports for every business (shared engine; Category and Shrinkage reports; grocery/hardware/restaurant pages; dead placeholder cards removed) | [view](ai-contexts/project-plans/review/projectplan-MBM-375-inventory-analytics-all-businesses-2026-11-29.md) | 🛠️ built, awaiting rebuild |
 | MBM-374 | Request popup: summary pinned while items scroll; payees link to their payment history and Back returns (popup reopens); loan card easier to read | [view](ai-contexts/project-plans/review/projectplan-MBM-374-request-popup-pinned-summary-payee-links-2026-11-29.md) | ✅ on workstation |

@@ -157,7 +157,7 @@ export function MyShortcutsMenu() {
   return (
     <div ref={ref} className="relative">
       <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} title="My shortcuts"
-        className="flex items-center gap-1 px-2 py-1.5 rounded-md text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800">
+        className="flex items-center gap-1 px-1 sm:px-2 py-1.5 rounded-md text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800">
         <span className="text-amber-500">⭐</span>
         <span className="hidden xl:inline">My shortcuts</span>
       </button>

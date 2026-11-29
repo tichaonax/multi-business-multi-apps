@@ -289,7 +289,7 @@ export function MiniCart() {
       {/* Cart Icon Button */}
       <button
         onClick={() => (isOpen ? handleClose() : setIsOpen(true))}
-        className="relative p-2 text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition-colors"
+        className="relative p-1.5 sm:p-2 text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition-colors"
         title="Shopping Cart"
       >
         <svg
