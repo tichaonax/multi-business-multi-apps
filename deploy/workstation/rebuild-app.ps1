@@ -28,6 +28,7 @@ $stepAt = @{}
 $maint = $null
 
 function Expected-Sec($key, $default) {
+  if (-not (Test-Path $TimingsFile)) { return $default }   # first run: no times yet
   try {
     $t = Get-Content -Raw $TimingsFile | ConvertFrom-Json
     $runs = @($t.$key) | Where-Object { $_ -gt 0 }
