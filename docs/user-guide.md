@@ -16114,3 +16114,11 @@ Each report:
 - **Each item shows its payee.** In a payment request's popup and on a business loan's card, every item shows who it is paid to, e.g. *Toll Road · 👤 Zinara*. The section names one payee only when every item in it went there.
 - **Click a payee** to open their payment history. **← Back** brings you back where you were. If you came from the popup, it opens again.
 - **The popup's top part stays put.** Status, amounts and who approved stay at the top while you scroll through the items.
+
+## 88. About MBM — Which Version Am I On?
+
+- **Open it:** your initials (top right) → **ℹ️ About MBM**. The version also shows small at the bottom of the side menu (e.g. *MBM 2.0.0*); tap it for the same window.
+- **What it shows:** MBM's version (read it out when you call for help), when it was built, and the **POS app** and **R710 agent** versions this server goes with. Tills must run exactly those. A till that is behind asks to update by itself.
+- **On a till,** it also shows that till's POS app version: ✅ when it matches, ⚠️ when it needs updating.
+- **Admins** also see each paired R710 agent's version: ✅ / ⚠️ the same way.
+- **The numbers** (e.g. 2.0.0): the last one goes up for fixes, the middle one for new features or database changes, and the first one when tills or servers need something done before updating.

@@ -74,6 +74,17 @@ const pkg = JSON.parse(git(`show ${commit}:package.json`))
 const work = path.join(ROOT, '..', `mbm-release-build-${short}`)
 
 console.log(`MBM release ${name} from ${ref} (${commit})`)
+// MBM-381: MBM's version (package.json, MAJOR.MINOR.PATCH) — PATCH: fixes
+// only; MINOR: new features/pages or a migration; MAJOR: needs something done
+// outside MBM first (a new POS app / R710 agent, a server step). A reminder
+// when it hasn't moved since the last release built here.
+try {
+  const last = fs.readdirSync(OUT).filter(f => /^mbm-.*\.json$/.test(f)).sort().pop()
+  const lastVersion = last && String(JSON.parse(fs.readFileSync(path.join(OUT, last), 'utf8')).version || '').split('+')[0]
+  if (lastVersion && lastVersion === pkg.version) {
+    console.log(`  NOTE  version ${pkg.version} is the same as the last release (${last.replace(/\.json$/, '')}): bump package.json (fixes only: PATCH; features or migrations: MINOR)`)
+  }
+} catch { /* no earlier release here */ }
 if (git('status --porcelain') && ref === 'HEAD') {
   console.log('  NOTE  this checkout has uncommitted changes: they are NOT in the release (it is built from the commit)')
 }
@@ -172,6 +183,8 @@ try {
     migrations: { count: migrations.length, last: migrations[migrations.length - 1] },
     lockfile,
     electron: electronInfo,
+    // MBM-381: the R710 agent this release's POS app carries (tills must match)
+    agent: { version: JSON.parse(fs.readFileSync(path.join(work, 'agent', 'r710-local-agent', 'package.json'), 'utf8')).version },
   }
   fs.writeFileSync(path.join(work, 'release.json'), JSON.stringify(info, null, 2))
   ok(`release.json: ${info.version}, ${info.migrations.count} migrations (last ${info.migrations.last})`)

@@ -9,6 +9,7 @@ import { useBusinessPermissionsContext } from '@/contexts/business-permissions-c
 import { useScale } from '@/contexts/ScaleContext'
 import { useR710QuickSell } from '@/contexts/r710-quick-sell-context'
 import { GALLERY_ENABLED_BUSINESS_TYPES } from '@/lib/image-gallery-config'
+import { AboutMbmModal, MbmVersionLine } from '@/components/layout/about-mbm-modal' // MBM-381
 
 const businessTypeModules = [
   { type: 'restaurant', icon: '🍽️', name: 'Restaurant' },
@@ -40,6 +41,7 @@ export function MobileSidebar() {
   const [employeeSectionOpen, setEmployeeSectionOpen] = useState(false)
   const [toolsSectionOpen, setToolsSectionOpen] = useState(false)
   const [adminSectionOpen, setAdminSectionOpen] = useState(false)
+  const [showAbout, setShowAbout] = useState(false) // MBM-381
 
   const {
     businesses,
@@ -848,11 +850,13 @@ export function MobileSidebar() {
                 >
                   🚪 Sign Out
                 </button>
+                <div className="px-4"><MbmVersionLine onClick={() => setShowAbout(true)} /></div>
               </div>
             </nav>
           </div>
         </div>
       )}
+      <AboutMbmModal isOpen={showAbout} onClose={() => setShowAbout(false)} isAdmin={isAdmin} />
     </>
   )
 }

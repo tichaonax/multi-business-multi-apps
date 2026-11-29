@@ -37,6 +37,7 @@ function shortBusinessName(name: string): string {
   return initials ? `${first} ${initials}` : first
 }
 import { ComplianceDigestSections, parseComplianceDigest, formatAlertTimestamp } from '@/components/vehicles/license-compliance-digest'
+import { AboutMbmModal } from '@/components/layout/about-mbm-modal' // MBM-381
 
 interface GlobalHeaderProps {
   title?: string
@@ -1980,6 +1981,7 @@ function UserDropdown({ user, showMenu, setShowMenu, onQuickActivity, onTestBarc
   const userMenuOpenedAt = useRef(0)
   const [profilePhotoUrl, setProfilePhotoUrl] = useState<string | null>(null)
   const [hasTransferrableAccounts, setHasTransferrableAccounts] = useState(false)
+  const [showAbout, setShowAbout] = useState(false) // MBM-381
 
   useEffect(() => {
     fetch('/api/employees/my-photo', { credentials: 'include' })
@@ -2310,6 +2312,17 @@ function UserDropdown({ user, showMenu, setShowMenu, onQuickActivity, onTestBarc
 
               <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
               
+              <button
+                type="button"
+                onClick={() => { closeUserMenu(); setShowAbout(true) }}
+                className="block w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+              >
+                <div className="flex items-center space-x-2">
+                  <span>ℹ️</span>
+                  <span>About MBM</span>
+                </div>
+              </button>
+
               <Link
                 href={getHelpUrl()}
                 className="block px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
@@ -2351,6 +2364,7 @@ function UserDropdown({ user, showMenu, setShowMenu, onQuickActivity, onTestBarc
         </>
       )}
 
+      <AboutMbmModal isOpen={showAbout} onClose={() => setShowAbout(false)} isAdmin={isSystemAdmin(user)} />
     </div>
   )
 }

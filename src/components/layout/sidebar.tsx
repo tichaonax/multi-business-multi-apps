@@ -14,6 +14,7 @@ import { useR710QuickSell } from '@/contexts/r710-quick-sell-context'
 import { BusinessRevenueBreakdownModal } from '@/components/dashboard/business-revenue-breakdown-modal'
 import { getDefaultPagePath } from '@/lib/business-default-pages'
 import { GALLERY_ENABLED_BUSINESS_TYPES } from '@/lib/image-gallery-config'
+import { AboutMbmModal, MbmVersionLine } from '@/components/layout/about-mbm-modal' // MBM-381
 
 // MBM-350: many route folders (grocery, payroll, expense-accounts, ...) each
 // have their own layout with its own <MainLayout>, so moving between them
@@ -116,6 +117,7 @@ export function Sidebar() {
   const mountedAtRef = useRef(Date.now())
   const [loadingBusinesses, setLoadingBusinesses] = useState(false)
   const [showRevenueModal, setShowRevenueModal] = useState(false)
+  const [showAbout, setShowAbout] = useState(false) // MBM-381
   const [esp32IntegrationEnabled, setEsp32IntegrationEnabled] = useState(false)
   const [esp32HasMenuItems, setEsp32HasMenuItems] = useState(false)
   const [grantedAccounts, setGrantedAccounts] = useState<{ id: string; accountName: string; accountNumber: string; permissionLevel: string }[]>([])
@@ -2677,7 +2679,9 @@ export function Sidebar() {
         >
           🚪 Sign Out
         </button>
+        <MbmVersionLine onClick={() => setShowAbout(true)} />
       </div>
+      <AboutMbmModal isOpen={showAbout} onClose={() => setShowAbout(false)} isAdmin={isSystemAdmin(currentUser)} />
       
       <BusinessRevenueBreakdownModal
         isOpen={showRevenueModal}
