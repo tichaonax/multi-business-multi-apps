@@ -10,7 +10,7 @@ All detailed project plans live in `ai-contexts/project-plans/`.
 
 | ID | Title | File | Status |
 |----|-------|------|--------|
-| MBM-379 | "MBM is being updated" page while a server installs or the workstation rebuilds: step, progress, back-in-N-min, reloads when back; app takes the port back on start | [view](ai-contexts/project-plans/review/projectplan-MBM-379-deployment-in-progress-page-2026-11-29.md) | 🛠️ built, end-to-end test pending |
+| MBM-379 | "MBM is being updated" page while a server installs or the workstation rebuilds: step, progress, back-in-N-min, reloads when back; app takes the port back on start | [view](ai-contexts/project-plans/review/projectplan-MBM-379-deployment-in-progress-page-2026-11-29.md) | ✅ dev deploy ok (fallback hand-over) |
 | MBM-378 | Clothing advanced POS on phones: title on its own line, POS Mode & Tools buttons wrap (Switch to Basic was off-screen) | (no plan file: two class changes in src/app/clothing/pos/page.tsx) | 🛠️ built |
 | MBM-377 | Mobile header fits: menu no longer covered; short business name ("HXI F"); icons closer together | [view](ai-contexts/project-plans/review/projectplan-MBM-377-mobile-header-fit-2026-11-29.md) | 🛠️ built |
 | MBM-376 | Deploy: copy to the server carries on where a cut copy stopped (sftp reput, 5 automatic tries); cut copies of other releases cleared | [view](ai-contexts/project-plans/review/projectplan-MBM-376-deploy-copy-resume-2026-11-29.md) | ✅ used on prod + dev |

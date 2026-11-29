@@ -96,21 +96,24 @@ const sslOptions = useHttps ? {
 // on this port with an "MBM is being updated" page. Once the app is ready it
 // asks it to let go of the port, so the gap is a moment. No stand-in running:
 // the request fails at once and nothing changes.
-function releaseMaintenancePage(): Promise<void> {
+function releaseMaintenancePage(attempt = 1): Promise<void> {
   return new Promise(resolve => {
     const mod = useHttps ? require('https') : require('http')
-    const req = mod.get({ host: '127.0.0.1', port, path: '/__mbm-maintenance/handoff', rejectUnauthorized: false, timeout: 3000 }, (res: any) => {
+    const req = mod.get({ host: '127.0.0.1', port, path: '/__mbm-maintenance/handoff', rejectUnauthorized: false, timeout: 3000, agent: false }, (res: any) => {
       res.resume()
       res.on('end', () => {
         console.log(res.statusCode === 200 ? '[Server] the "being updated" page let go of the port' : `[Server] "being updated" page hand-over answered ${res.statusCode}`)
         setTimeout(resolve, res.statusCode === 200 ? 500 : 0)
       })
     })
-    req.on('timeout', () => req.destroy())
+    req.on('timeout', () => req.destroy(new Error('timed out')))
     req.on('error', (e: any) => {
       // nothing on the port (the usual case) is not worth a line
-      if (e?.code !== 'ECONNREFUSED') console.log('[Server] "being updated" page hand-over failed:', e?.code || e?.message)
-      resolve()
+      if (e?.code === 'ECONNREFUSED') return resolve()
+      console.log(`[Server] "being updated" page hand-over failed (try ${attempt} of 3): ${e?.code || ''} ${e?.message}`)
+      // a dropped connection may be a one-off: try again (the page also lets go by itself once MBM answers)
+      if (attempt < 3) setTimeout(() => releaseMaintenancePage(attempt + 1).then(resolve), 1000)
+      else resolve()
     })
   })
 }

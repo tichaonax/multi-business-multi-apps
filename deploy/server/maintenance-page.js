@@ -162,6 +162,7 @@ function handler(req, res) {
   const url = (req.url || '/').split('?')[0]
   const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
   if (url === '/__mbm-maintenance/handoff') {
+    log('hand-over asked from ' + req.socket.remoteAddress)
     if (!local) { log('hand-over refused: from ' + req.socket.remoteAddress); res.writeHead(403); res.end(); return }
     res.writeHead(200, { 'content-type': 'text/plain' }); res.end('ok')
     setImmediate(() => letGo('the app asked (hand-over)'))
@@ -180,6 +181,11 @@ function handler(req, res) {
 
 server = useHttps ? https.createServer(sslOptions, handler) : http.createServer(handler)
 server.on('error', e => { log('error: ' + e.message); process.exit(1) })
+// a connection dropped before any request (TLS handshake, bad request) — logged, so a failed hand-over says why
+server.on(useHttps ? 'tlsClientError' : 'clientError', (e, s) => {
+  log(`connection dropped from ${s && s.remoteAddress}: ${e.code || ''} ${String(e.message).trim()}`)
+  try { s.destroy() } catch {}
+})
 server.listen(port, '0.0.0.0', () => log(`answering on ${useHttps ? 'https' : 'http'}://0.0.0.0:${port} (status: ${statusFile || 'none'})`))
 
 // fallback: MBM answering on [::1] means it is up (this server is IPv4 only)
