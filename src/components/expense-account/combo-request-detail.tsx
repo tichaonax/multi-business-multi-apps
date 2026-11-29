@@ -1427,7 +1427,8 @@ function BusinessLoanPanel({ request }: { request: ComboRequest }) {
   const account = request.loanExpenseAccount
   const loan = request.outgoingLoan
   // MBM-373: each item with who it's paid to (its own payee, else the section's)
-  const items = request.sections.flatMap(s => s.items.map(i => ({ ...i, paidTo: payeeName(i) ?? payeeName(s) })))
+  // MBM-374: with a link to that payee's payment history
+  const items = request.sections.flatMap(s => s.items.map(i => ({ ...i, paidTo: payeeLink(i as any) ?? payeeLink(s as any) })))
   const deposit = loan?.disbursement_deposits[0]
   const paid = items.filter(i => i.generatedPayment?.status === 'PAID').length
 
@@ -1463,14 +1464,25 @@ function BusinessLoanPanel({ request }: { request: ComboRequest }) {
               )}
             </div>
           </div>
-          <ul className="text-xs divide-y divide-indigo-100 dark:divide-indigo-800">
+          <ul className="text-sm divide-y divide-indigo-100 dark:divide-indigo-800">
             {items.map(i => (
-              <li key={i.id} className="flex items-center justify-between gap-2 py-1">
+              <li key={i.id} className="flex items-center justify-between gap-2 py-1.5">
                 <span className="min-w-0 truncate">
-                  <span className="text-gray-800 dark:text-gray-200">{i.description}</span>
-                  {i.paidTo && <span className="text-gray-500 dark:text-gray-400"> · 👤 {i.paidTo}</span>}
+                  <span className="font-medium text-gray-900 dark:text-gray-100">{i.description}</span>
+                  {i.paidTo && (
+                    <span className="text-gray-700 dark:text-gray-200">
+                      {' · 👤 '}
+                      <Link
+                        href={i.paidTo.href}
+                        title={`Payments to ${i.paidTo.name}`}
+                        className="text-indigo-700 dark:text-indigo-300 underline decoration-dotted underline-offset-2 hover:decoration-solid"
+                      >
+                        {i.paidTo.name}
+                      </Link>
+                    </span>
+                  )}
                 </span>
-                <span className="shrink-0 text-gray-600 dark:text-gray-300">
+                <span className="shrink-0 text-gray-800 dark:text-gray-100">
                   {i.generatedPayment ? `${fmt(Number(i.generatedPayment.amount))} · ${i.generatedPayment.status.toLowerCase()}` : '—'}
                 </span>
               </li>

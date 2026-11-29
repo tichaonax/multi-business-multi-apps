@@ -11,6 +11,7 @@ interface PayeeInfo {
   name: string
   phone?: string | null
   contactPerson?: string | null
+  href?: string | null // MBM-374: payment history for this payee
 }
 
 interface ComboItem {
@@ -97,12 +98,46 @@ function fmtDate(d: string | null) {
 }
 
 function resolvePayee(section: Pick<ComboSection, 'payeeEmployee' | 'payeePerson' | 'payeeSupplier' | 'payeeUser' | 'payeeBusiness'>): PayeeInfo | null {
+  const p = resolvePayeeBase(section)
+  return p ? { ...p, href: payeeLink(section as any)?.href ?? null } : null
+}
+
+function resolvePayeeBase(section: Pick<ComboSection, 'payeeEmployee' | 'payeePerson' | 'payeeSupplier' | 'payeeUser' | 'payeeBusiness'>): PayeeInfo | null {
   if (section.payeeEmployee) return { name: section.payeeEmployee.fullName, phone: section.payeeEmployee.phone }
   if (section.payeePerson)   return { name: section.payeePerson.fullName,   phone: section.payeePerson.phone }
   if (section.payeeSupplier) return { name: section.payeeSupplier.name,     phone: section.payeeSupplier.phone, contactPerson: section.payeeSupplier.contactPerson }
   if (section.payeeUser)     return { name: section.payeeUser.name }
   if (section.payeeBusiness) return { name: section.payeeBusiness.name }
   return null
+}
+
+// MBM-374: open a payee's payment history. The address is first marked so that
+// Back from there lands on this account with this popup open again.
+function goToPayee(router: ReturnType<typeof useRouter>, href: string, comboRequestId: string) {
+  try {
+    const u = new URL(window.location.href)
+    if (!u.pathname.includes('/combo-requests/')) {
+      u.searchParams.set('tab', 'transactions')
+      u.searchParams.set('comboRequest', comboRequestId)
+      window.history.replaceState(window.history.state, '', u.pathname + u.search)
+    }
+    recordVisit(u.pathname + u.search)
+  } catch { /* still go */ }
+  router.push(href)
+}
+
+function PayeeName({ payee, onOpen, className }: { payee: PayeeInfo; onOpen: (href: string) => void; className?: string }) {
+  if (!payee.href) return <span className={className}>{payee.name}</span>
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(payee.href!)}
+      title={`Payments to ${payee.name}`}
+      className={`${className ?? ''} text-indigo-700 dark:text-indigo-300 underline decoration-dotted underline-offset-2 hover:decoration-solid text-left`}
+    >
+      {payee.name}
+    </button>
+  )
 }
 
 function formatPhone(raw: string | null | undefined): string | null {
@@ -123,6 +158,8 @@ export function ComboRequestDetailModal({
 }) {
   const [request, setRequest] = useState<ComboRequestSummary | null>(null)
   const [loading, setLoading] = useState(false)
+  const router = useRouter()
+  const openPayee = (href: string) => goToPayee(router, href, comboRequestId)
 
   useEffect(() => {
     if (!isOpen || !accountId || !comboRequestId) { setRequest(null); return }
@@ -188,6 +225,8 @@ export function ComboRequestDetailModal({
             <p className="text-sm text-gray-400 py-8 text-center">Request not found</p>
           ) : (
             <div className="space-y-4">
+              {/* MBM-374: summary stays pinned while the items scroll */}
+              <div className="sticky -top-4 z-10 -mx-5 -mt-4 px-5 pt-4 pb-3 space-y-3 bg-white dark:bg-gray-900 border-b border-border">
               {/* Summary row */}
               <div className="flex flex-wrap items-center gap-2">
                 <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${statusInfo.cls}`}>
@@ -230,6 +269,7 @@ export function ComboRequestDetailModal({
                   {request.notes}
                 </p>
               )}
+              </div>
 
               {/* Sections & items */}
               {request.sections.length > 0 && (
@@ -252,7 +292,7 @@ export function ComboRequestDetailModal({
                         </div>
                         {payee && allSame && (
                           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                            <span className="text-xs text-gray-700 dark:text-gray-300 font-medium">👤 {payee.name}</span>
+                            <span className="text-xs text-gray-700 dark:text-gray-300 font-medium">👤 <PayeeName payee={payee} onOpen={openPayee} /></span>
                             {payee.contactPerson && (
                               <span className="text-xs text-gray-500 dark:text-gray-400">c/o {payee.contactPerson}</span>
                             )}
@@ -278,7 +318,7 @@ export function ComboRequestDetailModal({
                                 const ph = formatPhone(ip?.phone)
                                 return ip ? (
                                   <p className="text-xs text-gray-600 dark:text-gray-300">
-                                    👤 {ip.name}{ip.contactPerson ? <span className="text-gray-400"> c/o {ip.contactPerson}</span> : null}{ph ? <span className="text-gray-400"> · 📞 {ph}</span> : null}
+                                    👤 <PayeeName payee={ip} onOpen={openPayee} />{ip.contactPerson ? <span className="text-gray-400"> c/o {ip.contactPerson}</span> : null}{ph ? <span className="text-gray-400"> · 📞 {ph}</span> : null}
                                   </p>
                                 ) : <p className="text-xs text-gray-400">👤 no payee set</p>
                               })()}

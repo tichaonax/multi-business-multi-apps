@@ -162,7 +162,7 @@ export function MyShortcutsMenu() {
         <span className="hidden xl:inline">My shortcuts</span>
       </button>
       {open && (
-        <div className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-1rem)] max-h-[75vh] overflow-y-auto rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 z-[60] py-2">
+        <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-72 max-w-[calc(100vw-3.5rem)] sm:max-w-[calc(100vw-1rem)] max-h-[75vh] overflow-y-auto rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 z-[60] py-2">
           <div className="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
             My shortcuts
           </div>

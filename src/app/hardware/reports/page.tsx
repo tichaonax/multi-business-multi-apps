@@ -5,6 +5,7 @@
 export const dynamic = 'force-dynamic';
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
+import { analyticsReportOptions } from '@/lib/inventory-analytics-reports'
 import { BackLink } from '@/components/ui/back-link'
 import { useBusinessPermissionsContext } from '@/contexts/business-permissions-context'
 
@@ -56,6 +57,8 @@ export default function RestaurantReportsPage() {
       icon: '⚠️',
       color: 'bg-orange-600 hover:bg-orange-700'
     },
+    // MBM-375: Inventory Analytics reports
+    ...analyticsReportOptions('hardware'),
     {
       title: 'Report History',
       description: 'View past end-of-day reports and historical data',

@@ -69,7 +69,9 @@ export function LoanRequestViewModal({ accountId, requestId, onClose }: { accoun
 
   return (
     <ModalPortal>
-      <div className="fixed inset-0 z-[70] flex items-center justify-center p-2 sm:p-4">
+      {/* Above the deposit / transaction popups (z-[10200]) it opens from; clicks
+          stay here so they don't close the popup underneath (React events cross portals). */}
+      <div className="fixed inset-0 z-[10300] flex items-center justify-center p-2 sm:p-4" onClick={e => e.stopPropagation()}>
         <div className="absolute inset-0 bg-black/60" onClick={onClose} />
         <div className="relative w-full max-w-3xl max-h-[92vh] flex flex-col rounded-xl shadow-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
           <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-gray-200 dark:border-gray-700">

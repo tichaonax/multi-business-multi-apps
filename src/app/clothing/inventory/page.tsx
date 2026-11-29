@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, Suspense } from 'react'
 import Link from 'next/link' // MBM-370
+import { AnalyticsReportCards } from '@/components/reports/analytics-report-cards'
 import { TransferHistoryPanel } from '@/components/universal/inventory/transfer-history-panel' // MBM-369
 import { BusinessTypeRedirect } from '@/components/business-type-redirect'
 import { useSearchParams } from 'next/navigation'
@@ -1938,41 +1939,8 @@ function ClothingInventoryContent() {
                         <h4 className="font-semibold mb-2 text-primary break-words">Activity Report</h4>
                         <p className="text-sm text-secondary break-words">Daily stock movements, sales & variance detection</p>
                       </button>
-                      <Link href="/clothing/reports/analytics/size" className="card p-4 hover:shadow-lg cursor-pointer transition-shadow text-left">
-                        <div className="text-2xl mb-2">📐</div>
-                        <h4 className="font-semibold mb-2 text-primary">Size Distribution Report</h4>
-                        <p className="text-sm text-secondary">Analyze size demand patterns</p>
-                      </Link>
-
-                      <Link href="/clothing/reports/analytics/color" className="card p-4 hover:shadow-lg cursor-pointer transition-shadow text-left">
-                        <div className="text-2xl mb-2">🌈</div>
-                        <h4 className="font-semibold mb-2 text-primary">Color Performance</h4>
-                        <p className="text-sm text-secondary">Best and worst selling colors</p>
-                      </Link>
-
-                      <Link href="/clothing/reports/analytics/season" className="card p-4 hover:shadow-lg cursor-pointer transition-shadow text-left">
-                        <div className="text-2xl mb-2">🌟</div>
-                        <h4 className="font-semibold mb-2 text-primary">Seasonal Analysis</h4>
-                        <p className="text-sm text-secondary">Track seasonal performance</p>
-                      </Link>
-
-                      <Link href="/clothing/reports/analytics/brand" className="card p-4 hover:shadow-lg cursor-pointer transition-shadow text-left">
-                        <div className="text-2xl mb-2">🏷️</div>
-                        <h4 className="font-semibold mb-2 text-primary">Brand Performance</h4>
-                        <p className="text-sm text-secondary">Compare brand sales and margins</p>
-                      </Link>
-
-                      <Link href="/clothing/reports/analytics/markdown" className="card p-4 hover:shadow-lg cursor-pointer transition-shadow text-left">
-                        <div className="text-2xl mb-2">💰</div>
-                        <h4 className="font-semibold mb-2 text-primary">Markdown Analysis</h4>
-                        <p className="text-sm text-secondary">Track clearance and discounts</p>
-                      </Link>
-
-                      <Link href="/clothing/reports/analytics/sustainability" className="card p-4 hover:shadow-lg cursor-pointer transition-shadow text-left">
-                        <div className="text-2xl mb-2">♻️</div>
-                        <h4 className="font-semibold mb-2 text-primary">Sustainability Report</h4>
-                        <p className="text-sm text-secondary">Ethical and sustainable inventory</p>
-                      </Link>
+                      {/* MBM-375: one card per Analytics report */}
+                      <AnalyticsReportCards section="clothing" />
                     </div>
 
                     {/* Universal stats with clothing focus */}

@@ -7,6 +7,7 @@ import { useSearchParams } from 'next/navigation'
 import { BusinessTypeRoute } from '@/components/auth/business-type-route'
 import { ContentLayout } from '@/components/layout/content-layout'
 import Link from 'next/link'
+import { AnalyticsReportCards } from '@/components/reports/analytics-report-cards'
 import { BusinessProvider } from '@/components/universal'
 import {
   UniversalInventoryGrid,
@@ -783,41 +784,13 @@ function GroceryInventoryContent() {
                         <h4 className="font-semibold mb-2 text-primary break-words">Activity Report</h4>
                         <p className="text-sm text-secondary break-words">Daily stock movements, sales & variance detection</p>
                       </button>
-                      <div className="card p-4 hover:shadow-lg cursor-pointer transition-shadow">
-                        <div className="text-2xl mb-2">📊</div>
+                      {/* MBM-375: working reports only (Cold Chain, Organic and PLU had no data behind them) */}
+                      <Link href="/expiry" className="card p-4 hover:shadow-lg cursor-pointer transition-shadow text-left">
+                        <div className="text-2xl mb-2">📅</div>
                         <h4 className="font-semibold mb-2 text-primary break-words">Expiration Report</h4>
-                        <p className="text-sm text-secondary break-words">Track FIFO rotation and expiring items</p>
-                      </div>
-
-                      <div className="card p-4 hover:shadow-lg cursor-pointer transition-shadow">
-                        <div className="text-2xl mb-2">🌡️</div>
-                        <h4 className="font-semibold mb-2 text-primary break-words">Cold Chain Report</h4>
-                        <p className="text-sm text-secondary break-words">Temperature compliance and monitoring</p>
-                      </div>
-
-                      <div className="card p-4 hover:shadow-lg cursor-pointer transition-shadow">
-                        <div className="text-2xl mb-2">🌱</div>
-                        <h4 className="font-semibold mb-2 text-primary break-words">Organic Tracking</h4>
-                        <p className="text-sm text-secondary break-words">Organic vs conventional analysis</p>
-                      </div>
-
-                      <div className="card p-4 hover:shadow-lg cursor-pointer transition-shadow">
-                        <div className="text-2xl mb-2">🏷️</div>
-                        <h4 className="font-semibold mb-2 text-primary break-words">PLU Code Report</h4>
-                        <p className="text-sm text-secondary break-words">Produce pricing and weight analysis</p>
-                      </div>
-
-                      <div className="card p-4 hover:shadow-lg cursor-pointer transition-shadow">
-                        <div className="text-2xl mb-2">🗑️</div>
-                        <h4 className="font-semibold mb-2 text-primary break-words">Waste Analysis</h4>
-                        <p className="text-sm text-secondary break-words">Track shrinkage and donation opportunities</p>
-                      </div>
-
-                      <div className="card p-4 hover:shadow-lg cursor-pointer transition-shadow">
-                        <div className="text-2xl mb-2">📈</div>
-                        <h4 className="font-semibold mb-2 text-primary break-words">Turnover Analysis</h4>
-                        <p className="text-sm text-secondary break-words">Department performance and efficiency</p>
-                      </div>
+                        <p className="text-sm text-secondary break-words">Items expiring soon and expired stock (Expiry page)</p>
+                      </Link>
+                      <AnalyticsReportCards section="grocery" />
                     </div>
 
                     {/* Universal stats with grocery focus */}

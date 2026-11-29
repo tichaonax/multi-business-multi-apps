@@ -1,4 +1,5 @@
 'use client'
+import { AnalyticsReportCards } from '@/components/reports/analytics-report-cards'
 
 
 // Force dynamic rendering for session-based pages
@@ -681,41 +682,8 @@ function HardwareInventoryContent() {
 
                     {/* Hardware-specific report types */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                      <div className="card p-4 hover:shadow-lg cursor-pointer">
-                        <div className="text-2xl mb-2">📊</div>
-                        <h4 className="font-semibold mb-2">Seasonal Analysis</h4>
-                        <p className="text-sm text-secondary">Track seasonal demand patterns and stock planning</p>
-                      </div>
-
-                      <div className="card p-4 hover:shadow-lg cursor-pointer">
-                        <div className="text-2xl mb-2">🚛</div>
-                        <h4 className="font-semibold mb-2">Bulk Order Report</h4>
-                        <p className="text-sm text-secondary">Contractor discounts and volume pricing</p>
-                      </div>
-
-                      <div className="card p-4 hover:shadow-lg cursor-pointer">
-                        <div className="text-2xl mb-2">🔨</div>
-                        <h4 className="font-semibold mb-2">Installation Services</h4>
-                        <p className="text-sm text-secondary">Service requirements and scheduling</p>
-                      </div>
-
-                      <div className="card p-4 hover:shadow-lg cursor-pointer">
-                        <div className="text-2xl mb-2">📏</div>
-                        <h4 className="font-semibold mb-2">Material Usage</h4>
-                        <p className="text-sm text-secondary">Lumber, fasteners, and material tracking</p>
-                      </div>
-
-                      <div className="card p-4 hover:shadow-lg cursor-pointer">
-                        <div className="text-2xl mb-2">⚡</div>
-                        <h4 className="font-semibold mb-2">Supplier Performance</h4>
-                        <p className="text-sm text-secondary">Lead times, quality, and reliability metrics</p>
-                      </div>
-
-                      <div className="card p-4 hover:shadow-lg cursor-pointer">
-                        <div className="text-2xl mb-2">📈</div>
-                        <h4 className="font-semibold mb-2">Category Analysis</h4>
-                        <p className="text-sm text-secondary">Performance by department and product type</p>
-                      </div>
+                      {/* MBM-375: working reports only (the old placeholders had no data behind them) */}
+                      <AnalyticsReportCards section="hardware" />
                     </div>
 
                     {/* Universal stats with hardware focus */}

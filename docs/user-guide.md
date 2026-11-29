@@ -297,7 +297,7 @@
 83. [Signing In After Someone Else](#83-signing-in-after-someone-else)
 84. [Low Stock Sold — What Sold and Is Running Low](#84-low-stock-sold--what-sold-and-is-running-low)
 85. [Inventory Tabs — Pages and the Date Range Picker](#85-inventory-tabs--pages-and-the-date-range-picker)
-86. [Clothing Analytics Reports](#86-clothing-analytics-reports)
+86. [Inventory Analytics Reports](#86-inventory-analytics-reports)
 87. [Payment Requests — Who Each Item Was Paid To](#87-payment-requests--who-each-item-was-paid-to)
 
 ---
@@ -16081,26 +16081,31 @@ Changing a filter (type, dates, employee, priority …) goes back to page 1.
 
 ---
 
-## 86. Clothing Analytics Reports
+## 86. Inventory Analytics Reports
 
-On clothing **Inventory → Analytics**, the report cards now open real reports. They are also on the clothing **Reports** page:
+The report cards on **Inventory → Analytics** open real reports, for clothing, grocery and hardware. They are also on each business's **Reports** page, including restaurant. Which reports you see depends on the business:
 
-| Report | Groups by |
-|---|---|
-| 📐 **Size Distribution** | The size picked at the till, the item's size, or a size in the variant name ("M / Black") |
-| 🌈 **Colour Performance** | The item's colour |
-| 🌟 **Seasonal Analysis** | The item's season; items whose promotion covers the dates show as *On promotion* |
-| 🏷️ **Brand Performance** | The product's brand |
-| 💰 **Markdown Analysis** | How far below its regular price it sold: full price, 1–24%, 25–49%, 50%+ off. It also counts price drops and till discounts |
-| ♻️ **Sustainability** | Second-hand (bales), second-hand (used items) and new |
+| Report | Groups by | Businesses |
+|---|---|---|
+| 🗂️ **Category Performance** | The product's or inventory item's category / department: what turns over and what sits | All |
+| 🌟 **Seasonal Analysis** | The item's season; items whose promotion covers the dates show as *On promotion* | All |
+| 🏷️ **Brand Performance** | The product's brand | All |
+| 💰 **Markdown Analysis** | How far below its regular price it sold: full price, 1–24%, 25–49%, 50%+ off. It also counts price drops and till discounts | All |
+| 🗑️ **Shrinkage & Waste** | Stock lost by reason: Damaged, Theft, Expired, and stock counts that came up short. Shows units and value lost (at cost where known), and the loss against sales | All |
+| 📐 **Size Distribution** | The size picked at the till, the item's size, or a size in the variant name ("M / Black") | Clothing |
+| 🌈 **Colour Performance** | The item's colour | Clothing |
+| ♻️ **Sustainability** | Second-hand (bales), second-hand (used items) and new | Clothing |
+
+On grocery, **Expiration Report** opens the Expiry page. Cards that had nothing behind them were removed: Cold Chain, Organic, PLU Code, Bulk Order, Installation Services, Material Usage and Supplier Performance.
+
 
 Each report:
 - shows **sales** (units and amount) for the chosen dates, using the 📅 date range picker (Last 30 days by default), and **stock now** (units and value) for every group;
 - shows bars comparing each group's share of sales with its share of stock;
 - lists a group's items, with pictures, when you click the group;
-- has 🔍 search, pages, 🖨 Print, and pills to switch to the other five reports.
+- has 🔍 search, pages, 🖨 Print, and pills to switch to the other reports.
 
-**Not set** is stock and sales without that detail, e.g. items with no size. The card at the top shows how much that is. Most clothing is sold as inventory items, which don't record a size, colour, brand or season yet, so many sales show as *Not set* for now.
+**Not set** is stock and sales without that detail, e.g. items with no size or category. The card at the top shows how much that is. Most items are sold as inventory items, which don't record a size, colour, brand or season yet, so many sales show as *Not set* for now. Shrinkage stays empty until losses are recorded as stock adjustments (Damaged, Theft, Expired) or stock counts.
 
 ---
 
