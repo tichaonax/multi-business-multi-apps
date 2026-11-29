@@ -9,7 +9,7 @@
     .\deploy\deploy.ps1 -Target dev -Rollback         # put the previous release back
 
   Build (npm run release, or reuse the zip already built for that commit) ->
-  check the server -> copy (as .part, renamed when complete, SHA-256 checked)
+  check the server -> copy (as .part by sftp, carries on where a cut copy stopped, renamed when complete, SHA-256 checked)
   -> install-release.ps1 as a task on the server (backup first, previous kept, migrations,
   start, version check) -> check from here -> on failure, rollback-release.ps1
   at once -> summary (with the POS app: do the tills need it?).
@@ -377,26 +377,70 @@ $c0 = Get-Date
 $Finish = @'
 $in = 'C:\MBM\incoming'; $n = '__NAME__'; $finish = __FINISH__
 New-Item -ItemType Directory $in -Force | Out-Null
-$p = "$in\$n.zip.part"; $z = "$in\$n.zip"; $r = @{ ok = $false; partLocked = $false }
+$p = "$in\$n.zip.part"; $z = "$in\$n.zip"; $r = @{ ok = $false; partLocked = $false; partBytes = 0 }
 if ($finish -and (Test-Path $p)) { if (Test-Path $z) { Remove-Item $z -Force }; Rename-Item $p "$n.zip" }
-if (-not $finish -and (Test-Path $p)) { try { Remove-Item $p -Force -ErrorAction Stop } catch { $r.partLocked = $true } }
+if (-not $finish) {
+  # MBM-376: a copy cut half-way is kept, so the next try carries on from where it stopped
+  # (unless it's longer than this zip). Cut copies of other releases are cleared away.
+  Get-ChildItem $in -Filter 'mbm-*.zip.part' | Where-Object { $_.Name -ne "$n.zip.part" } | ForEach-Object { try { Remove-Item $_.FullName -Force -ErrorAction Stop } catch {} }
+  if (Test-Path $p) {
+    try {
+      $f = [IO.File]::Open($p, 'Open', 'ReadWrite', 'None'); $len = $f.Length; $f.Close()
+      if ($len -gt __SIZE__) { Remove-Item $p -Force } else { $r.partBytes = $len }
+    } catch { $r.partLocked = $true }
+  }
+}
 if ((Test-Path $z) -and (Test-Path "$in\$n.sha256")) {
   $want = ((Get-Content -Raw "$in\$n.sha256").Trim() -split '\s+')[0].ToLower()
   $r.ok = ((Get-FileHash $z -Algorithm SHA256).Hash.ToLower() -eq $want)
 }
 $r | ConvertTo-Json -Compress
 '@
-$pre = RemoteJson $t ($Finish.Replace('__NAME__', $name).Replace('__FINISH__', '$false'))
+$zipBytes = (Get-Item $zip).Length
+$Finish = $Finish.Replace('__NAME__', $name).Replace('__SIZE__', "$zipBytes")
+$pre = RemoteJson $t ($Finish.Replace('__FINISH__', '$false'))
 if (-not $pre) { Halt "couldn't check C:\MBM\incoming on the server." }
-if ($pre.partLocked) { Halt "a copy cut half-way left $name.zip.part locked on the server: restart the server (or wait), then run this again." }
 if ($pre.ok) { Ok "the server has it already (SHA-256 checked): not copied again" }
 else {
   $dest = "$($t.user)@$($t.host):C:/MBM/incoming/"
   & scp.exe @(SshArgs $t) $sha $dest
   if ($LASTEXITCODE -ne 0) { Halt "copying the .sha256 failed." }
-  & scp.exe @(SshArgs $t) $zip "$($dest)$name.zip.part"   # scp shows its own progress
-  if ($LASTEXITCODE -ne 0) { Halt "the copy stopped. Run this again (a locked .part needs a server restart first)." }
-  $fin = RemoteJson $t ($Finish.Replace('__NAME__', $name).Replace('__FINISH__', '$true'))
+  # MBM-376: the zip goes by sftp, which can carry on from where a cut copy
+  # stopped (reput). A dropped line is picked up again on its own, up to 5
+  # tries; the SHA-256 check below still decides whether it's installed.
+  $sftp = Join-Path $env:SystemRoot 'System32\OpenSSH\sftp.exe'
+  if (-not (Test-Path $sftp)) { $sftp = 'sftp.exe' }
+  $batch = Join-Path $env:TEMP "mbm-deploy-$name.sftp"
+  $remotePart = "/C:/MBM/incoming/$name.zip.part"
+  $part = [int64]$pre.partBytes; $locked = [bool]$pre.partLocked
+  $tries = 0; $waits = 0
+  while ($true) {
+    if ($locked) {
+      # the server can hold a cut copy open for a while after the line drops
+      if (++$waits -gt 10) { Halt "$name.zip.part is still held open on the server after 5 minutes: restart the server (or wait), then run this again. It carries on where it stopped." }
+      Warn "the server still has the cut copy open: waiting 30 s ($waits of 10)"
+      Start-Sleep -Seconds 30
+    } elseif ($part -ge $zipBytes) {
+      break
+    } else {
+      $tries++
+      if ($part -gt 0) { Info ("carrying on from {0} MB of {1} MB" -f [math]::Round($part / 1MB), $zipMB) }
+      $verb = if ($part -gt 0) { 'reput' } else { 'put' }
+      Set-Content -Path $batch -Encoding ascii -Value @('progress', "$verb `"$($zip -replace '\\', '/')`" `"$remotePart`"")
+      & $sftp @(SshArgs $t) -b $batch "$($t.user)@$($t.host)"   # sftp shows its own progress
+      $copied = ($LASTEXITCODE -eq 0)
+      Remove-Item $batch -Force -ErrorAction SilentlyContinue
+      if ($copied) { break }
+      if ($tries -ge 5) { Halt "the copy stopped $tries times. Run this again: it carries on where it stopped." }
+      Warn "the copy stopped: carrying on in 10 s (try $($tries + 1) of 5)"
+      Start-Sleep -Seconds 10
+    }
+    $chk = RemoteJson $t ($Finish.Replace('__FINISH__', '$false'))
+    # couldn't look: carry on from whatever is there (reput finds its size itself)
+    if (-not $chk) { $part = [math]::Max($part, 1); $locked = $false; continue }
+    $part = [int64]$chk.partBytes; $locked = [bool]$chk.partLocked
+  }
+  $fin = RemoteJson $t ($Finish.Replace('__FINISH__', '$true'))
   if (-not $fin -or -not $fin.ok) { Halt "the copy on the server doesn't match the SHA-256: not installed. Run this again." }
   $secs = [math]::Max(1, ((Get-Date) - $c0).TotalSeconds)
   Ok ("copied and SHA-256 checked: " + (Took $c0) + ", " + [math]::Round($zipMB / $secs, 1) + " MB/s")
