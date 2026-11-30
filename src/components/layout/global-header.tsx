@@ -25,6 +25,7 @@ import { subscribeChatBadge, ChatBadgeState } from '@/lib/chat-badge'
 import { FarmCameraStrip } from '@/components/farm-cameras/farm-camera-strip'
 import { FarmAlertButton } from '@/components/farm-cameras/farm-alert-button'
 import { MyShortcutsMenu } from '@/components/shortcuts/my-shortcuts'
+import { PageSearch } from '@/components/layout/page-search' // MBM-382
 
 // MBM-377: a business name short enough for a phone header: the first word
 // (up to 8 letters) and the initials of the rest, e.g. "HXI Fashions" -> "HXI F",
@@ -588,6 +589,8 @@ export function GlobalHeader({ title, showBreadcrumb = true }: GlobalHeaderProps
           <div className="flex items-center space-x-0 sm:space-x-4 min-w-0 shrink sm:shrink-0 pr-0">
             {/* MBM-360: the user's own most used pages */}
             {session?.user && isAuthenticated && <MyShortcutsMenu />}
+            {/* MBM-382: 🔍 Find a page (Ctrl+K) */}
+            {session?.user && isAuthenticated && <PageSearch />}
             {/* Business context indicator for all users */}
             {session?.user && isAuthenticated && currentBusiness && (
               <div className="relative min-w-0">

@@ -16123,3 +16123,13 @@ Each report:
 - **On a till,** it also shows that till's POS app version: ✅ when it matches, ⚠️ when it needs updating.
 - **Admins** also see each paired R710 agent's version: ✅ / ⚠️ the same way.
 - **The numbers** (e.g. 2.0.0): the last one goes up for fixes, the middle one for new features or database changes, and the first one when tills or servers need something done before updating.
+
+## 89. 🔍 Find a Page (Ctrl+K)
+
+- **Open it:** press **Ctrl+K** on any page, or click **🔍** in the top bar (next to ⭐ My shortcuts). On a phone or till, tap 🔍.
+- **Type a few words,** e.g. *loan*, *payroll advance* or *receipts*. You get every page you may open **in the business you're in**, including pages in side-menu sections that are folded away. Under each page you see where it lives in the menu (e.g. *Finance & Operations › Expense Accounts › Reports Hub*).
+- **Open one:** click it, or use ↑ ↓ and **Enter**. **Esc** closes the search.
+- **Keep it handy:** **📌 Pin** next to a result puts it at the top of **⭐ My shortcuts**. Pages you open often show up there by themselves too.
+- **Nothing typed yet?** It shows your ⭐ shortcuts.
+- **Can't find a page?** Then you don't have access to it in this business. Switch business, or ask your manager.
+- The side menu (desktop and phone) and this search use the same list of pages, so they always match.

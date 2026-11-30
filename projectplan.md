@@ -10,6 +10,7 @@ All detailed project plans live in `ai-contexts/project-plans/`.
 
 | ID | Title | File | Status |
 |----|-------|------|--------|
+| MBM-382 | 🔍 Find a page (Ctrl+K / header button): search the pages you're allowed to open for this business; 📌 pin results to ⭐ My shortcuts; desktop and phone side menus built from the same list | [view](ai-contexts/project-plans/review/projectplan-MBM-382-link-search-2026-12-01.md) | 🛠️ in progress |
 | MBM-381 | Version 2.0.0 (MAJOR.MINOR.PATCH) + ℹ️ About MBM (avatar menu, side-menu footer): version, build, POS app & R710 agent it goes with, this till / paired agents ✅⚠️ | [view](ai-contexts/project-plans/review/projectplan-MBM-381-app-version-and-compatible-versions-2026-11-29.md) | ✅ tested on workstation |
 | MBM-380 | ⭐ Receipts favourite opens for the current business; grocery & restaurant POS category tabs fold ("All" + ▾ Categories) | [view](ai-contexts/project-plans/review/projectplan-MBM-380-receipts-favourite-and-folding-categories-2026-11-29.md) | 🛠️ built |
 | MBM-379 | "MBM is being updated" page while a server installs or the workstation rebuilds: step, progress, back-in-N-min, reloads when back; app takes the port back on start | [view](ai-contexts/project-plans/review/projectplan-MBM-379-deployment-in-progress-page-2026-11-29.md) | ✅ dev deploys ok, hand-over works (retry) |
