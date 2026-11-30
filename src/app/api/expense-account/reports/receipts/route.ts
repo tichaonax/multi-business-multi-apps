@@ -46,7 +46,8 @@ export async function GET(request: NextRequest) {
         ...(dateFrom || dateTo ? {
           receiptDate: {
             ...(dateFrom ? { gte: new Date(dateFrom) } : {}),
-            ...(dateTo ? { lte: new Date(dateTo) } : {}),
+            // MBM-383: up to the start of the next day, so the end day itself counts
+            ...(dateTo ? { lt: new Date(new Date(dateTo).getTime() + 86_400_000) } : {}),
           },
         } : {}),
         expensePayment: {

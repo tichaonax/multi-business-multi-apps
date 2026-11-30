@@ -58,7 +58,8 @@ export async function GET(
     // Build date filter
     const dateFilter: any = {}
     if (startDate) dateFilter.gte = new Date(startDate)
-    if (endDate) dateFilter.lte = new Date(endDate)
+    // MBM-383: up to the start of the next day, so payments made on the end day count
+    if (endDate) { const end = new Date(endDate); end.setUTCDate(end.getUTCDate() + 1); dateFilter.lt = end }
 
     // Build payee filter based on type
     const payeeFilter: any = { status: { not: 'REJECTED' } }

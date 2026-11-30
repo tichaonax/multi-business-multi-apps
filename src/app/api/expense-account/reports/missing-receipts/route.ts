@@ -48,13 +48,12 @@ export async function GET(request: NextRequest) {
     const dateTo = sp.get('dateTo')
     const statusParam = sp.get('status') as ReceiptReconciliationStatus | 'ALL' | null
 
+    // MBM-383: up to the start of the day after dateTo, so the end day itself counts
+    const range = { ...(dateFrom ? { gte: new Date(dateFrom) } : {}), ...(dateTo ? { lt: new Date(new Date(dateTo).getTime() + 86_400_000) } : {}) }
     const dateFilter: any = (dateFrom || dateTo) ? {
       OR: [
-        { paidAt: { ...(dateFrom ? { gte: new Date(dateFrom) } : {}), ...(dateTo ? { lte: new Date(dateTo) } : {}) } },
-        {
-          paidAt: null,
-          paymentDate: { ...(dateFrom ? { gte: new Date(dateFrom) } : {}), ...(dateTo ? { lte: new Date(dateTo) } : {}) },
-        },
+        { paidAt: range },
+        { paidAt: null, paymentDate: range },
       ],
     } : {}
 

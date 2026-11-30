@@ -28,7 +28,8 @@ export async function GET(request: NextRequest) {
 
     const dateFilter: any = {}
     if (startDate) dateFilter.gte = new Date(startDate)
-    if (endDate) dateFilter.lte = new Date(endDate)
+    // MBM-383: up to the start of the next day, so the end day itself counts
+    if (endDate) { const end = new Date(endDate); end.setUTCDate(end.getUTCDate() + 1); dateFilter.lt = end }
     const hasDateFilter = Object.keys(dateFilter).length > 0
 
     const accounts = await prisma.expenseAccounts.findMany({

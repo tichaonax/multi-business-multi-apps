@@ -31,7 +31,8 @@ export async function GET(request: NextRequest) {
     const dateFilter: any = (dateFrom || dateTo) ? {
       approvedAt: {
         ...(dateFrom ? { gte: new Date(dateFrom) } : {}),
-        ...(dateTo ? { lte: new Date(dateTo) } : {}),
+        // MBM-383: up to the start of the next day, so the end day itself counts
+        ...(dateTo ? { lt: new Date(new Date(dateTo).getTime() + 86_400_000) } : {}),
       },
     } : {}
 
