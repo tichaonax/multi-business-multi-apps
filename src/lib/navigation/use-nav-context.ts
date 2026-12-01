@@ -12,6 +12,7 @@ import { useBusinessPermissionsContext } from '@/contexts/business-permissions-c
 import { useFarmControl } from '@/components/farm-cameras/farm-control-provider'
 import { isSystemAdmin, hasUserPermission } from '@/lib/permission-utils'
 import type { NavCtx, NavBadge } from './nav-items'
+import { useOrganizationLicences } from '@/hooks/use-organization-licences'
 
 export interface GrantedAccount { id: string; accountName: string; accountNumber: string; permissionLevel: string }
 
@@ -139,6 +140,8 @@ export function useNavContext({ refresh = false }: { refresh?: boolean } = {}) {
   const bizMatches = store.bizKey === (currentBusinessId || '')
   const wifi = bizMatches ? store.wifi : { esp32: false, esp32Menu: false, r710: false, r710Menu: false }
 
+  const { pathLicensed } = useOrganizationLicences() // MBM-384
+
   const ctx: NavCtx = {
     admin,
     can: (p: string) => hasPermission(p as any),
@@ -155,6 +158,7 @@ export function useNavContext({ refresh = false }: { refresh?: boolean } = {}) {
     owner: !!isBusinessOwner,
     canManageSessions,
     pathname,
+    licensed: pathLicensed,
     flags: {
       ...wifi,
       scale: bizMatches && store.scale,

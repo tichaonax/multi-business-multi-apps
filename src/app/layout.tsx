@@ -1,4 +1,5 @@
 import { SessionEndWatcher } from '@/components/auth/session-end-watcher'
+import { LicenceGraceBanner } from '@/components/licensing/licence-grace-banner'
 import { UpdateRequiredGate } from '@/components/electron/update-required-gate'
 import type { Metadata, Viewport } from 'next'
 import { cookies } from 'next/headers'
@@ -112,6 +113,8 @@ export default async function RootLayout({
                         {/* MBM-340: the 📹 camera alerts panel, big viewer and corner card, on every page */}
                         <FarmAlertsProvider>
                           <div className="min-h-screen w-full [overflow-x:clip]">
+                            {/* MBM-384: a module licence in its 14-day grace period */}
+                            <LicenceGraceBanner />
                             <ConditionalGlobalHeader />
                             <ConfirmProvider>
                               <PolicyGuard>

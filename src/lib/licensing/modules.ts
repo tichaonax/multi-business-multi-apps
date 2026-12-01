@@ -1,12 +1,12 @@
 /**
  * MBM-384: licensable modules and which routes / pages belong to each.
  *
- * Phase 0 draft for sign-off — DATA ONLY, nothing enforces it yet. Phase 4
- * makes the server refuse an organization's calls to a module it isn't
- * licensed for, hides its pages and menu links, and limits business types.
- * `scripts/check-module-map.ts` applies these rules to every API route, page
- * and menu link and lists anything unmapped (it becomes the "every route is
- * mapped" test, so a new feature can't ship outside a module by accident).
+ * Enforced since phase 4: server.ts (src/lib/request-organization.ts) refuses
+ * an organization's API calls (403) and pages (→ /unlicensed) for modules it
+ * isn't licensed for; the menu and Find a page hide them; /system only offers
+ * licensed business types. __tests__/licensing/module-map.test.ts fails when
+ * a route, page or menu link isn't placed here (so a new feature can't ship
+ * outside a module by accident); scripts/check-module-map.ts prints the table.
  */
 
 export type ModuleCategory = 'core' | 'businessType' | 'feature' | 'system'
@@ -77,7 +77,7 @@ export const PATH_RULES: [string, string][] = [
   // ── core, placed on purpose ──
   ['/admin', 'core'], ['/api/admin', 'core'], ['/business', 'core'], ['/api/business', 'core'], ['/api/businesses', 'core'],
   ['/auth', 'core'], ['/api/auth', 'core'], ['/chat', 'core'], ['/api/chat', 'core'], ['/dashboard', 'core'], ['/api/dashboard', 'core'],
-  ['/profile', 'core'], ['/onboarding', 'core'], ['/unauthorized', 'core'], ['/api/health', 'core'], ['/api/version', 'core'], ['/api/public', 'core'],
+  ['/profile', 'core'], ['/onboarding', 'core'], ['/unauthorized', 'core'], ['/unlicensed', 'core'], ['/api/organization', 'core'], ['/api/health', 'core'], ['/api/version', 'core'], ['/api/public', 'core'],
   ['/api/images', 'core'], ['/api/notifications', 'core'], ['/api/user', 'core'], ['/api/users', 'core'], ['/api/user-sessions', 'core'],
   ['/api/print', 'core'], ['/api/printing', 'core'], ['/api/printers', 'core'], ['/api/network-printers', 'core'], ['/api/print-worker', 'core'], ['/api/qz', 'core'],
   ['/api/socket', 'core'], ['/api/suppliers', 'core'], ['/api/supplier-categories', 'core'], ['/api/persons', 'core'], ['/api/id-format-templates', 'core'],
@@ -109,9 +109,9 @@ export const PATH_RULES: [string, string][] = [
   ['/api/admin/seed-contracts', 'system'], ['/api/admin/seed-customers', 'system'], ['/api/admin/seed-demo-employees', 'system'], ['/api/admin/seed-demo-expenses', 'system'],
   ['/api/admin/seed-demo-orders', 'system'], ['/api/admin/seed-dev-data', 'system'], ['/api/admin/seed-expense-payments', 'system'], ['/api/admin/seed-grocery', 'system'],
   ['/api/admin/seed-hardware', 'system'], ['/api/admin/seed-meal-program', 'system'], ['/api/admin/seed-migration', 'system'], ['/api/admin/seed-promo-campaigns', 'system'],
-  ['/api/admin/seed-realistic-employees', 'system'], ['/api/admin/seed-reference-data', 'system'], ['/api/admin/seed-restaurant', 'system'], ['/api/admin/seed-templates', 'system'],
+  ['/api/admin/seed-realistic-employees', 'system'], ['/api/admin/seed-reference-data', 'system'], ['/api/admin/seed-restaurant', 'system'], ['/api/admin/seed-templates', 'core'],
   ['/api/admin/seed-test-data', 'system'], ['/api/admin/restore-demo-template', 'system'], ['/api/admin/demo-businesses', 'system'], ['/api/admin/cleanup-dev-data', 'system'],
-  ['/api/admin/reset-data', 'system'], ['/api/admin/test-barcode-generator', 'system'], ['/admin/seed-templates', 'system'],
+  ['/api/admin/reset-data', 'system'], ['/api/admin/test-barcode-generator', 'system'], ['/admin/seed-templates', 'core'], // MBM-384 phase 4: an organization's own product templates
   ['/api/test-db', 'system'], ['/api/test-env', 'system'], ['/api/test-models', 'system'], ['/api/debug', 'system'], ['/debug', 'system'],
   // ── business types ──
   ['/restaurant', 'restaurant'], ['/api/restaurant', 'restaurant'], ['/api/admin/restaurant', 'restaurant'], ['/api/universal/menu-combos', 'restaurant'],
@@ -174,6 +174,37 @@ export function matchPath(path: string): { module: string; rule: string } {
     if (r.segs.every((s, i) => s === '*' || s === segs[i])) best = { len: r.segs.length, module: r.module, rule: '/' + r.segs.join('/') }
   }
   return { module: best.module, rule: best.rule }
+}
+
+/** Always on for every organization (not licensable) */
+export const ALWAYS_ON = new Set(['core', 'pos'])
+
+/** Business-type modules, by key */
+const BUSINESS_TYPE_MODULES = new Set(MODULES.filter(m => m.category === 'businessType').map(m => m.key))
+
+/**
+ * Every module a path needs. A feature page inside a business-type folder
+ * (e.g. /restaurant/coupons → couponsPromos) also needs that business type
+ * (restaurant), so both are returned.
+ */
+export function modulesForPath(path: string): string[] {
+  const own = matchPath(path).module
+  const segs = path.split('?')[0].split('/').filter(Boolean)
+  const top = matchPath('/' + segs.slice(0, segs[0] === 'api' ? 2 : 1).join('/')).module
+  return top !== own && BUSINESS_TYPE_MODULES.has(top) ? [own, top] : [own]
+}
+
+/**
+ * Is the path open, given the organization's licence states (ON / GRACE / OFF
+ * per module key)? 'system' paths (demo seeding, test endpoints) are never
+ * licensed to an organization. Returns the first module that is missing.
+ */
+export function missingModuleForPath(path: string, states: Record<string, string>): string | null {
+  for (const m of modulesForPath(path)) {
+    if (ALWAYS_ON.has(m)) continue
+    if (m === 'system' || !states[m] || states[m] === 'OFF') return m
+  }
+  return null
 }
 
 /** The module a page or API path belongs to */

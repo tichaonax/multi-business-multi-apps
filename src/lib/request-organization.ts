@@ -9,7 +9,9 @@
  */
 import type { IncomingMessage } from 'http'
 import { getToken } from 'next-auth/jwt'
-import { organizationMode, findOrganization } from './organizations'
+import { organizationMode, findOrganization, fallbackOrganization } from './organizations'
+import { licenceStatesFor } from './licensing/licence-cache'
+import { missingModuleForPath, MODULES } from './licensing/modules'
 
 export const SESSION_COOKIE = 'multi-business.session-token'
 
@@ -62,14 +64,36 @@ export async function decideRequest(req: IncomingMessage, path: string): Promise
   }
 
   const organizationId: string | null = token?.organizationId ?? null
-  if (organizationMode() !== 'multi') return { action: 'continue', organizationId }
+  const mode = organizationMode()
+  if (mode === 'legacy') return { action: 'continue', organizationId }
 
-  // Several organizations: the session's organization must exist and be on
-  if (organizationId) {
-    const org = findOrganization(organizationId)
-    if (!org || !org.isActive) return refuse(401, 'Your organization is not available. Please sign in again.', '/auth/signin')
-    return { action: 'continue', organizationId }
+  if (mode === 'multi') {
+    // Several organizations: the session's organization must exist and be on
+    if (organizationId) {
+      const org = findOrganization(organizationId)
+      if (!org || !org.isActive) return refuse(401, 'Your organization is not available. Please sign in again.', '/auth/signin')
+    } else {
+      if (isApi && !startsWithAny(path, PUBLIC_API)) return { action: 'reply', status: 401, json: { error: 'Sign in required' } }
+      return { action: 'continue', organizationId: null }
+    }
   }
-  if (isApi && !startsWithAny(path, PUBLIC_API)) return { action: 'reply', status: 401, json: { error: 'Sign in required' } }
-  return { action: 'continue', organizationId: null }
+
+  // Phase 4: the organization must be licensed for the module(s) the path belongs to
+  // (with one organization, requests without one are checked against it)
+  const licensedFor = organizationId ?? fallbackOrganization()?.id ?? null
+  if (licensedFor && !isAsset(path)) {
+    const { states } = await licenceStatesFor(licensedFor)
+    const missing = missingModuleForPath(path, states)
+    if (missing && !(missing === 'system' && process.env.MBM_DEMO_TOOLS === 'on')) {
+      const name = MODULES.find(m => m.key === missing)?.name ?? missing
+      if (isApi) {
+        return { action: 'reply', status: 403, json: {
+          error: missing === 'system' ? 'This is for the system administrator only' : `${name} isn't licensed for your organization`,
+          code: 'MODULE_NOT_LICENSED', module: missing,
+        } }
+      }
+      return { action: 'reply', status: 302, location: `/unlicensed?module=${encodeURIComponent(missing)}` }
+    }
+  }
+  return { action: 'continue', organizationId }
 }

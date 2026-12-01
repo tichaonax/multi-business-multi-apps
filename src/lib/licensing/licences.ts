@@ -76,6 +76,9 @@ export async function setLicence(organizationId: string, change: LicenceChange, 
       update: { status: change.status, expiresAt, notes: change.notes ?? null, issuedBy: actor.email },
     })
   }
+  // The per-request check (server.ts) sees it at once
+  const { forgetLicences } = await import('./licence-cache')
+  forgetLicences(organizationId)
   await writeSystemAudit({
     actorType: 'SYSTEM_ADMIN', actorId: actor.id, actorEmail: actor.email, organizationId,
     action: 'LICENSE_CHANGE', targetType: 'module', targetId: mod.key, outcome: 'SUCCESS',

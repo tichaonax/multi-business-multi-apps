@@ -6,7 +6,7 @@
 import Link from 'next/link'
 import { useNavigation } from '@/contexts/navigation-context'
 import { useScale } from '@/contexts/ScaleContext'
-import { NAV_SECTIONS, NAV_ITEMS, navHref, isActive, type NavCtx, type NavItem, type NavBadge, type NavSectionId } from '@/lib/navigation/nav-items'
+import { NAV_SECTIONS, NAV_ITEMS, navHref, isActive, licensedItem, type NavCtx, type NavItem, type NavBadge, type NavSectionId } from '@/lib/navigation/nav-items'
 import type { GrantedAccount } from '@/lib/navigation/use-nav-context'
 
 const BADGE_COLOUR: Record<NavBadge, string> = {
@@ -113,7 +113,7 @@ export function NavSections({ variant, ctx, badges, grantedAccounts, isOpen, onT
     <>
       {NAV_SECTIONS.map(section => {
         if (!section.show(ctx)) return null
-        const items = NAV_ITEMS.filter(i => i.section === section.id && i.show(ctx) && (!i.onlyUnder || ctx.pathname.startsWith(i.onlyUnder)))
+        const items = NAV_ITEMS.filter(i => i.section === section.id && i.show(ctx) && licensedItem(i, ctx) && (!i.onlyUnder || ctx.pathname.startsWith(i.onlyUnder)))
         if (!items.length) return null
         const title = section.title?.(ctx)
         const fixed = fixedOpen.includes(section.id)

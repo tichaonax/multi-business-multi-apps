@@ -37,6 +37,13 @@ const nextConfig = {
       // MBM-384: the system database client (src/lib/system-db.ts) loads its
       // query engine from node_modules/.prisma/system-client, like @prisma/client
       config.externals.push('sharp', 'ffmpeg-static', '.prisma/system-client');
+    } else {
+      // MBM-384: `@/lib/prisma` reaches some screens through shared helpers
+      // (e.g. the receipt builder). Its server-only parts — the per-request
+      // organization store (async_hooks) and the system database client —
+      // are empty in the browser bundle; they are only used on the server.
+      config.resolve.fallback = { ...(config.resolve.fallback || {}), async_hooks: false };
+      config.resolve.alias['.prisma/system-client'] = false;
     }
 
     return config;

@@ -26,6 +26,8 @@ export interface NavCtx {
   owner: boolean                       // business owner of the current business
   canManageSessions: boolean           // MBM-351
   pathname: string
+  /** MBM-384: is the organization licensed for this page? (always true with no organizations) */
+  licensed: (href: string) => boolean
   flags: {
     esp32: boolean; esp32Menu: boolean
     r710: boolean; r710Menu: boolean
@@ -380,10 +382,16 @@ export const SECTION_TITLES: Record<NavSectionId, string> = {
 
 export const navHref = (item: NavItem, c: NavCtx) => (typeof item.href === 'function' ? item.href(c) : item.href)
 
+/** MBM-384: hidden when the organization isn't licensed for the page (actions without a page stay) */
+export const licensedItem = (item: NavItem, c: NavCtx) => {
+  const href = navHref(item, c)
+  return !href || !href.startsWith('/') || c.licensed(href)
+}
+
 /** The items a section shows for this user and business (folding and onlyUnder aside) */
 export function visibleItems(c: NavCtx, section?: NavSectionId): NavItem[] {
   const sections = new Map(NAV_SECTIONS.map(s => [s.id, s]))
-  return NAV_ITEMS.filter(i => (!section || i.section === section) && sections.get(i.section)!.show(c) && i.show(c))
+  return NAV_ITEMS.filter(i => (!section || i.section === section) && sections.get(i.section)!.show(c) && i.show(c) && licensedItem(i, c))
 }
 
 /** Is the menu link for this item the page we're on? */

@@ -8,15 +8,24 @@
  *
  * `@/lib/prisma` reads it on every use to pick the organization's database.
  */
-import { AsyncLocalStorage } from 'async_hooks'
+import * as asyncHooks from 'async_hooks'
+import type { AsyncLocalStorage } from 'async_hooks'
 
 export interface OrganizationStore {
   /** The organization this work runs for; null = not known (yet) */
   organizationId: string | null
 }
 
+// Created on first use: this module also reaches the browser bundle through
+// shared helpers (next.config.js gives it an empty async_hooks there), where
+// none of these functions is ever called
 const g = globalThis as unknown as { __mbmOrgStore?: AsyncLocalStorage<OrganizationStore> }
-const als: AsyncLocalStorage<OrganizationStore> = g.__mbmOrgStore ?? (g.__mbmOrgStore = new AsyncLocalStorage<OrganizationStore>())
+const store = (): AsyncLocalStorage<OrganizationStore> =>
+  g.__mbmOrgStore ?? (g.__mbmOrgStore = new asyncHooks.AsyncLocalStorage<OrganizationStore>())
+const als = {
+  run: <T>(s: OrganizationStore, fn: () => T): T => store().run(s, fn),
+  getStore: (): OrganizationStore | undefined => store().getStore(),
+}
 
 /** Run one HTTP request (server.ts) with its organization, or none */
 export function runWithRequestOrganization<T>(organizationId: string | null, fn: () => T): T {
