@@ -25,6 +25,7 @@ import { createAuditLog } from '@/lib/audit'
 import { currentOrganizationId } from '@/lib/organization-context'
 import { organizationMode, findOrganization, fallbackOrganization, listOrganizations, type OrganizationInfo } from '@/lib/organizations'
 import { writeSystemAudit, type AuditActorType } from '@/lib/system-db'
+import { restoreOrganizationFiles } from '@/lib/org-files'
 
 export const BACKUPS_DIR = path.join(process.cwd(), 'backups')
 /** The progress tag of the system database backup */
@@ -288,6 +289,10 @@ export function startRestoreJob(backupData: any, flags: { confirmBaseRestored: b
         }
       })
 
+      // MBM-384 5b: the organization's saved files, into its own folder
+      const files = Array.isArray(backupData.orgFiles) ? await restoreOrganizationFiles(backupData.orgFiles) : null
+      if (files) console.log('[restore] Files:', files)
+
       // Update progress with final status
       updateProgress(progressId, {
         model: result.success ? 'completed' : 'error',
@@ -295,7 +300,8 @@ export function startRestoreJob(backupData: any, flags: { confirmBaseRestored: b
         total: totalRecords,           // Total records from initial calculation
         skipped: result.skippedRecords,
         skippedReasons: result.skippedReasons,
-        modelCounts: result.modelCounts
+        modelCounts: result.modelCounts,
+        files,
       } as any)
 
       console.log('[restore] Restore completed:', {
@@ -329,7 +335,7 @@ export function startRestoreJob(backupData: any, flags: { confirmBaseRestored: b
         },
       })
       audit(actor, org, 'RESTORE', result.success ? 'SUCCESS' : 'FAILURE', progressId, {
-        ...fromDetails, recordsProcessed: result.processed, recordsSkipped: result.skippedRecords, errorCount: result.errors,
+        ...fromDetails, recordsProcessed: result.processed, recordsSkipped: result.skippedRecords, errorCount: result.errors, files,
       })
 
       return result

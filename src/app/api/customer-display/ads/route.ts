@@ -12,6 +12,7 @@ import { join } from 'path'
 import { existsSync } from 'fs'
 import { getServerUser } from '@/lib/get-server-user'
 import { hasPermission } from '@/lib/permission-utils'
+import { uploadDir as orgUploadDir } from '@/lib/org-files'
 
 export const dynamic = 'force-dynamic'
 
@@ -149,7 +150,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Create upload directory if it doesn't exist
-    const uploadDir = join(process.cwd(), 'public/uploads/customer-display-ads')
+    const uploadDir = await orgUploadDir('customer-display-ads') // MBM-384: the organization's folder
     if (!existsSync(uploadDir)) {
       await mkdir(uploadDir, { recursive: true })
     }

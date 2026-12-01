@@ -11,6 +11,7 @@ import { join } from 'path'
 import { existsSync } from 'fs'
 import { getServerUser } from '@/lib/get-server-user'
 import { hasPermission } from '@/lib/permission-utils'
+import { uploadDir as orgUploadDir, findStoredFile } from '@/lib/org-files'
 
 export const dynamic = 'force-dynamic'
 
@@ -110,7 +111,7 @@ export async function PUT(
 
       // Delete old image file
       if (existingAd.imageUrl) {
-        const oldFilePath = join(process.cwd(), 'public', existingAd.imageUrl)
+        const oldFilePath = (findStoredFile(existingAd.imageUrl) ?? '') /* MBM-384 */
         if (existsSync(oldFilePath)) {
           try {
             await unlink(oldFilePath)
@@ -121,7 +122,7 @@ export async function PUT(
       }
 
       // Create upload directory if it doesn't exist
-      const uploadDir = join(process.cwd(), 'public/uploads/customer-display-ads')
+      const uploadDir = await orgUploadDir('customer-display-ads') // MBM-384: the organization's folder
       if (!existsSync(uploadDir)) {
         await mkdir(uploadDir, { recursive: true })
       }
@@ -210,7 +211,7 @@ export async function DELETE(
     if (hardDelete) {
       // Hard delete: Remove file and database record
       if (existingAd.imageUrl) {
-        const filePath = join(process.cwd(), 'public', existingAd.imageUrl)
+        const filePath = (findStoredFile(existingAd.imageUrl) ?? '') /* MBM-384 */
         if (existsSync(filePath)) {
           try {
             await unlink(filePath)

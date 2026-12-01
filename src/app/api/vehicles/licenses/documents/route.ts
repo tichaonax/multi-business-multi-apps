@@ -3,6 +3,7 @@ import { writeFile, mkdir } from 'fs/promises'
 import { join } from 'path'
 import { existsSync } from 'fs'
 import { getServerUser } from '@/lib/get-server-user'
+import { uploadDir as orgUploadDir } from '@/lib/org-files'
 
 export const dynamic = 'force-dynamic'
 
@@ -36,7 +37,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'File size must be less than 10MB' }, { status: 400 })
     }
 
-    const uploadDir = join(process.cwd(), 'public/uploads/vehicle-license-documents')
+    const uploadDir = await orgUploadDir('vehicle-license-documents') // MBM-384: the organization's folder
     if (!existsSync(uploadDir)) {
       await mkdir(uploadDir, { recursive: true })
     }

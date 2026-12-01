@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { readFile } from 'fs/promises'
 import path from 'path'
 import { getServerUser } from '@/lib/get-server-user'
+import { findStoredFile } from '@/lib/org-files'
 
 // GET /api/payroll/exports/download?file=<filename>
 export async function GET(req: NextRequest) {
@@ -22,7 +23,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid file name' }, { status: 400 })
   }
 
-  const filePath = path.join(process.cwd(), 'public', 'exports', 'payroll', fileName)
+  const filePath = (findStoredFile(`exports/payroll/${fileName}`) ?? '') /* MBM-384 */
 
   try {
     const fileBuffer = await readFile(filePath)

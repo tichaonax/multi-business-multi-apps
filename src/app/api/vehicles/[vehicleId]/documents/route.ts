@@ -4,6 +4,7 @@ import { writeFile, mkdir, unlink } from 'fs/promises'
 import { join } from 'path'
 import { existsSync } from 'fs'
 import { getServerUser } from '@/lib/get-server-user'
+import { uploadDir as orgUploadDir, findStoredFile } from '@/lib/org-files'
 
 export const dynamic = 'force-dynamic'
 
@@ -42,14 +43,14 @@ export async function POST(
       return NextResponse.json({ error: 'File size must be less than 10MB' }, { status: 400 })
     }
 
-    const uploadDir = join(process.cwd(), 'public/uploads/vehicle-documents')
+    const uploadDir = await orgUploadDir('vehicle-documents') // MBM-384: the organization's folder
     if (!existsSync(uploadDir)) {
       await mkdir(uploadDir, { recursive: true })
     }
 
     // Delete old title book file if it exists
     if (vehicle.titleBookUrl) {
-      const oldPath = join(process.cwd(), 'public', vehicle.titleBookUrl)
+      const oldPath = (findStoredFile(vehicle.titleBookUrl) ?? '') /* MBM-384 */
       if (existsSync(oldPath)) {
         await unlink(oldPath).catch(() => {})
       }
@@ -92,7 +93,7 @@ export async function DELETE(
     }
 
     if (vehicle.titleBookUrl) {
-      const filePath = join(process.cwd(), 'public', vehicle.titleBookUrl)
+      const filePath = (findStoredFile(vehicle.titleBookUrl) ?? '') /* MBM-384 */
       if (existsSync(filePath)) {
         await unlink(filePath).catch(() => {})
       }

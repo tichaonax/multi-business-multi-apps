@@ -29,6 +29,7 @@ import { startBackgroundJobs } from './src/lib/background-jobs'
 import { loadOrganizations, startOrganizationRefresh, listOrganizations } from './src/lib/organizations'
 import { runWithRequestOrganization } from './src/lib/organization-context'
 import { decideRequest } from './src/lib/request-organization'
+import { sendOrganizationFile } from './src/lib/org-files'
 import { join as joinPath } from 'path'
 
 // Fails fast, loudly, if `npm install` hasn't been run since package.json
@@ -149,6 +150,7 @@ Promise.all([app.prepare(), loadOrganizationsAtStart()]).then(() => {
     const parsedUrl = parse(req.url!, true)
     decideRequest(req, parsedUrl.pathname || '/')
       .then(decision => {
+        if (decision.action === 'file') return sendOrganizationFile(res, decision.filePath) // MBM-384 5b
         if (decision.action === 'reply') {
           if (decision.location) res.writeHead(decision.status, { Location: decision.location })
           else res.writeHead(decision.status, { 'Content-Type': 'application/json' })

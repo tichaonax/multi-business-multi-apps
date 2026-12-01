@@ -16,6 +16,7 @@ import os from 'os'
 import fs from 'fs'
 import { createGzip } from 'zlib'
 import { RESTORE_ORDER } from './restore-clean'
+import { listOrganizationFiles } from './org-files'
 
 export interface BackupMetadata {
   // Version
@@ -2147,6 +2148,24 @@ export async function writeCleanBackupStream(
     write(',"deviceData":' + JSON.stringify(deviceData))
   }
 
+  // MBM-384 5b: the organization's saved files (documents, display ads,
+  // payroll exports) — full backups only, since a single business's backup
+  // can't tell which files are its own. Restore and validation read only
+  // businessData / deviceData, so older code ignores this section.
+  let filesWritten = 0, fileBytes = 0
+  if (!options?.businessId && (options?.backupType ?? 'full') !== 'business-specific') {
+    write(',"orgFiles":[')
+    for (const file of listOrganizationFiles()) {
+      let data: Buffer
+      try { data = await fs.promises.readFile(file.abs) } catch { continue } // removed meanwhile
+      if (filesWritten > 0) write(',')
+      write(JSON.stringify({ path: file.rel, size: data.length, data: data.toString('base64') }))
+      filesWritten++; fileBytes += data.length
+      if (gzip.writableNeedDrain) await new Promise(r => gzip.once('drain', r))
+    }
+    write(']')
+  }
+
   // metadata last - its checksum covers everything written above, without a
   // second full-file read/stringify pass just to compute one.
   const dataChecksum = hash.digest('hex')
@@ -2158,7 +2177,8 @@ export async function writeCleanBackupStream(
       totalTables: metadata.stats.totalTables + (imagesWritten > 0 ? 1 : 0)
     },
     checksums: { ...metadata.checksums, streamedData: dataChecksum },
-    formatVersion: 2
+    formatVersion: 2,
+    orgFiles: { count: filesWritten, bytes: fileBytes } // MBM-384 5b
   }
   // Written directly to the gzip stream (not via write()) since the hash
   // is already finalized above and metadata is deliberately excluded from it.

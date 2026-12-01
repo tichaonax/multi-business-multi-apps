@@ -11,6 +11,7 @@ import path from 'path'
 
 import { randomBytes } from 'crypto';
 import { getServerUser } from '@/lib/get-server-user'
+import { payrollExportsDir } from '@/lib/org-files'
 // working days helper is imported from shared helpers
 
 // GET /api/payroll/exports
@@ -244,7 +245,7 @@ export async function POST(req: NextRequest) {
 
       // Save file
       const fileName = `Payroll_YTD_${period.year}_${monthName}_${Date.now()}.xlsx`
-      const exportsDir = path.join(process.cwd(), 'public', 'exports', 'payroll')
+      const exportsDir = await payrollExportsDir() // MBM-384: the organization's folder
       await mkdir(exportsDir, { recursive: true })
 
       const filePath = path.join(exportsDir, fileName)
@@ -759,7 +760,7 @@ const perDiemByEmployee: Record<string, number> = {}
 
     // Save file to public/exports directory
     const exportId = nanoid(12)
-    const exportsDir = path.join(process.cwd(), 'public', 'exports', 'payroll')
+    const exportsDir = await payrollExportsDir() // MBM-384: the organization's folder
 
     // Ensure directory exists
     await mkdir(exportsDir, { recursive: true })

@@ -8,6 +8,7 @@ import { loadBrackets, loadTaxConstants, calculatePaye, calculateAidsLevy, calcu
 import { writeFile, mkdir, unlink } from 'fs/promises'
 import path from 'path'
 import { getServerUser } from '@/lib/get-server-user'
+import { findStoredFile, payrollExportsDir } from '@/lib/org-files'
 
 export async function POST(req: NextRequest) {
   try {
@@ -371,7 +372,7 @@ export async function POST(req: NextRequest) {
 
       // Write diagnostics JSON file so developers can inspect it after regeneration
       try {
-        const diagnosticsDir = path.join(process.cwd(), 'public', 'exports', 'payroll')
+        const diagnosticsDir = await payrollExportsDir() // MBM-384: the organization's folder
         await mkdir(diagnosticsDir, { recursive: true })
         const diagFile = path.join(diagnosticsDir, `diagnostics_${String(payrollPeriodId)}.json`)
         const diagPayload = { periodId: payrollPeriodId, exportSums, periodLikeSums, perEntryDiagnostics, generatedAt: new Date().toISOString() }
@@ -389,7 +390,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Save new file (overwrite old file)
-    const exportsDir = path.join(process.cwd(), 'public', 'exports', 'payroll')
+    const exportsDir = await payrollExportsDir() // MBM-384: the organization's folder
     await mkdir(exportsDir, { recursive: true })
     const fileName = `Payroll_${period.year}_${String(period.month).padStart(2, '0')}_${Date.now()}.xlsx`
     const filePath = path.join(exportsDir, fileName)
@@ -398,7 +399,7 @@ export async function POST(req: NextRequest) {
     // Remove old file if exists
     try {
       if (existing.fileName) {
-        const oldPath = path.join(process.cwd(), 'public', 'exports', 'payroll', existing.fileName)
+        const oldPath = (findStoredFile(`exports/payroll/${existing.fileName}`) ?? '') /* MBM-384 */
         await unlink(oldPath).catch(() => null)
       }
     } catch (e) { /* ignore */ }

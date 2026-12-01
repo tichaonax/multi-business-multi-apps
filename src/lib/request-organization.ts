@@ -9,7 +9,8 @@
  */
 import type { IncomingMessage } from 'http'
 import { getToken } from 'next-auth/jwt'
-import { organizationMode, findOrganization, fallbackOrganization } from './organizations'
+import { organizationMode, findOrganization, fallbackOrganization, listOrganizations } from './organizations'
+import { isOrganizationFilePath, findStoredFile } from './org-files'
 import { licenceStatesFor } from './licensing/licence-cache'
 import { missingModuleForPath, MODULES } from './licensing/modules'
 
@@ -40,15 +41,45 @@ function parseCookies(header: string | undefined): Record<string, string> {
 export type RequestDecision =
   | { action: 'continue'; organizationId: string | null }
   | { action: 'reply'; status: number; json?: Record<string, unknown>; location?: string }
+  /** MBM-384 5b: an organization's uploaded file, served by server.ts */
+  | { action: 'file'; filePath: string }
+
+const readToken = (req: IncomingMessage): Promise<any> => getToken({
+  req: { headers: req.headers, cookies: parseCookies(req.headers.cookie) } as any,
+  secret: process.env.NEXTAUTH_SECRET,
+  cookieName: SESSION_COOKIE,
+}).catch(() => null)
+
+/**
+ * MBM-384 5b: uploaded documents, display ads and payroll exports, once
+ * organizations exist: only from the signed-in user's organization (its
+ * folder, or for the default organization its older files in public/).
+ * Display ads also show on customer screens that may not be signed in, so
+ * with no session an ad is looked up in every organization.
+ */
+async function decideFile(req: IncomingMessage, path: string): Promise<RequestDecision> {
+  const token = await readToken(req)
+  const notFound: RequestDecision = { action: 'reply', status: 404, json: { error: 'Not found' } }
+  if (token?.kind === 'SYSTEM_ADMIN') return notFound
+  if (!token) {
+    if (!path.startsWith('/uploads/customer-display-ads/')) return { action: 'reply', status: 401, json: { error: 'Sign in required' } }
+    for (const org of listOrganizations().filter(o => o.isActive)) {
+      const filePath = findStoredFile(path, org)
+      if (filePath) return { action: 'file', filePath }
+    }
+    return notFound
+  }
+  const org = token.organizationId ? findOrganization(token.organizationId) : fallbackOrganization()
+  if (!org || !org.isActive) return { action: 'reply', status: 401, json: { error: 'Your organization is not available. Please sign in again.' } }
+  const filePath = findStoredFile(path, org)
+  return filePath ? { action: 'file', filePath } : notFound
+}
 
 export async function decideRequest(req: IncomingMessage, path: string): Promise<RequestDecision> {
+  if (isOrganizationFilePath(path) && organizationMode() !== 'legacy') return decideFile(req, path)
   if (isAsset(path)) return { action: 'continue', organizationId: null }
 
-  const token: any = await getToken({
-    req: { headers: req.headers, cookies: parseCookies(req.headers.cookie) } as any,
-    secret: process.env.NEXTAUTH_SECRET,
-    cookieName: SESSION_COOKIE,
-  }).catch(() => null)
+  const token: any = await readToken(req)
   const isApi = path.startsWith('/api/')
   const refuse = (status: number, error: string, location: string): RequestDecision =>
     isApi ? { action: 'reply', status, json: { error } } : { action: 'reply', status: 302, location }
