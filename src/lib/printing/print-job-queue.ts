@@ -3,7 +3,7 @@
  * Manages print job queue with FIFO processing, retry logic, and error handling
  */
 
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '@/lib/prisma'; // MBM-384: the organization's database
 import type {
   PrintJob,
   PrintJobFormData,
@@ -14,7 +14,6 @@ import type {
   LabelData
 } from '@/types/printing';
 
-const prisma = new PrismaClient();
 
 // Retry configuration
 const DEFAULT_RETRY_LIMIT = 3;
@@ -510,5 +509,5 @@ function transformJobRecord(record: any): PrintJob {
  * Disconnect Prisma client
  */
 export async function disconnectPrintJobQueue(): Promise<void> {
-  await prisma.$disconnect();
+  // MBM-384: the shared client stays connected (it serves every request)
 }

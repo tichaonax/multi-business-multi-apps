@@ -4,11 +4,10 @@
  * Daily sequence resets at midnight (timezone-aware)
  */
 
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '@/lib/prisma'; // MBM-384: the organization's database
 import { v4 as uuidv4 } from 'uuid';
 import type { ReceiptNumbering } from '@/types/printing';
 
-const prisma = new PrismaClient();
 
 /**
  * Generate receipt number with dual numbering system
@@ -317,5 +316,5 @@ export async function scheduledDailyReset(): Promise<void> {
  * Disconnect Prisma client
  */
 export async function disconnectReceiptNumbering(): Promise<void> {
-  await prisma.$disconnect();
+  // MBM-384: the shared client stays connected (it serves every request)
 }

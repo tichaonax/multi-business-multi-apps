@@ -26,6 +26,9 @@ import { startFarmMotionScheduler } from './src/lib/farm-control/camera-events-p
 import { startOverdueLoanScheduler } from './src/lib/loans/overdue-loan-scheduler'
 import { startRestaurantExpenseReminderScheduler } from './src/lib/restaurant-expense-reminder-scheduler'
 import { startBackgroundJobs } from './src/lib/background-jobs'
+import { loadOrganizations, startOrganizationRefresh, listOrganizations } from './src/lib/organizations'
+import { runWithRequestOrganization } from './src/lib/organization-context'
+import { decideRequest } from './src/lib/request-organization'
 import { join as joinPath } from 'path'
 
 // Fails fast, loudly, if `npm install` hasn't been run since package.json
@@ -122,16 +125,43 @@ function releaseMaintenancePage(attempt = 1): Promise<void> {
 const app = next({ dev, hostname, port })
 const handle = app.getRequestHandler()
 
-app.prepare().then(() => {
-  const requestHandler = (req: any, res: any) => {
+// MBM-384: the organization list (system database) is needed before the first
+// request. No system database yet = 'legacy' (one database, as before). Any
+// other failure (e.g. PostgreSQL not up yet) is retried rather than guessed.
+async function loadOrganizationsAtStart(): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
     try {
-      const parsedUrl = parse(req.url!, true)
-      handle(req, res, parsedUrl)
-    } catch (err) {
-      console.error('Error occurred handling', req.url, err)
-      res.statusCode = 500
-      res.end('Internal server error')
+      const mode = await loadOrganizations()
+      console.log(`[Server] organizations: ${mode === 'legacy' ? 'none yet — one database, as before' : `${listOrganizations().length} (${mode})`}`)
+      startOrganizationRefresh()
+      return
+    } catch (err: any) {
+      console.error(`[Server] could not read the organizations (try ${attempt}), retrying in 5 s:`, err?.message || err)
+      await new Promise(r => setTimeout(r, 5000))
     }
+  }
+}
+
+Promise.all([app.prepare(), loadOrganizationsAtStart()]).then(() => {
+  // MBM-384: each request runs for the organization in its session cookie
+  // (src/lib/request-organization.ts), so `@/lib/prisma` uses that database
+  const requestHandler = (req: any, res: any) => {
+    const parsedUrl = parse(req.url!, true)
+    decideRequest(req, parsedUrl.pathname || '/')
+      .then(decision => {
+        if (decision.action === 'reply') {
+          if (decision.location) res.writeHead(decision.status, { Location: decision.location })
+          else res.writeHead(decision.status, { 'Content-Type': 'application/json' })
+          res.end(decision.json ? JSON.stringify(decision.json) : undefined)
+          return
+        }
+        return runWithRequestOrganization(decision.organizationId, () => handle(req, res, parsedUrl))
+      })
+      .catch(err => {
+        console.error('Error occurred handling', req.url, err)
+        if (!res.headersSent) res.statusCode = 500
+        res.end('Internal server error')
+      })
   }
 
   // Use HTTPS if certs are present, otherwise fall back to HTTP

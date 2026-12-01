@@ -3,7 +3,7 @@
  * Core service for managing network printers (register, update, delete, list)
  */
 
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '@/lib/prisma'; // MBM-384: the organization's database
 import type {
   NetworkPrinter,
   PrinterFormData,
@@ -19,7 +19,6 @@ import {
   auditPrinterStatusChanged
 } from './audit-logger';
 
-const prisma = new PrismaClient();
 
 export interface PrinterFilters {
   nodeId?: string;
@@ -637,5 +636,5 @@ function transformPrinterRecord(record: any): NetworkPrinter {
  * Cleanup - disconnect Prisma client
  */
 export async function disconnectPrinterService(): Promise<void> {
-  await prisma.$disconnect();
+  // MBM-384: the shared client stays connected (it serves every request)
 }

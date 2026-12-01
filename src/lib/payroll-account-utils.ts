@@ -1,7 +1,7 @@
-import { PrismaClient, Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
+import { prisma } from '@/lib/prisma' // MBM-384: the organization's database
 import { sumAbsBusinessTransactionAmounts } from '@/lib/business-balance-utils'
 
-const prisma = new PrismaClient()
 
 /**
  * Get the global payroll account

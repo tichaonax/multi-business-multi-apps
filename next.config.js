@@ -34,7 +34,9 @@ const nextConfig = {
     // Node module resolution, so __dirname stays correct.
     if (isServer) {
       config.externals = config.externals || [];
-      config.externals.push('sharp', 'ffmpeg-static');
+      // MBM-384: the system database client (src/lib/system-db.ts) loads its
+      // query engine from node_modules/.prisma/system-client, like @prisma/client
+      config.externals.push('sharp', 'ffmpeg-static', '.prisma/system-client');
     }
 
     return config;

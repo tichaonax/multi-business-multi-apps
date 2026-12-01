@@ -5,6 +5,27 @@ import bcrypt from 'bcryptjs'
 import { prisma } from './prisma'
 import { SessionUser } from './permission-utils'
 import { registerSession, isSessionAllowed, markSignedOut } from './user-sessions'
+import { organizationMode, fallbackOrganization } from './organizations'
+import { currentOrganizationId, enterOrganizationForSignIn } from './organization-context'
+import { findSignInOrganization } from './user-directory'
+import { systemDb } from './system-db'
+
+/**
+ * MBM-384: an overall system administrator (system database), if this email is
+ * one. A missing system database (before the rollout) means "no".
+ */
+async function systemAdministratorSignIn(identifier: string, password: string) {
+  let admin
+  try {
+    admin = await systemDb().systemAdmins.findUnique({ where: { email: identifier } })
+  } catch {
+    return undefined
+  }
+  if (!admin) return undefined
+  if (!admin.isActive || !(await bcrypt.compare(password, admin.passwordHash))) return null
+  await systemDb().systemAdmins.update({ where: { id: admin.id }, data: { lastLoginAt: new Date() } })
+  return { id: admin.id, email: admin.email, name: admin.name, role: 'SYSTEM_ADMINISTRATOR', kind: 'SYSTEM_ADMIN', organizationId: null }
+}
 
 console.log('🔐 Auth configuration loading at:', new Date().toISOString())
 console.log('🔑 NEXTAUTH_SECRET configured:', !!process.env.NEXTAUTH_SECRET)
@@ -59,7 +80,18 @@ export const authOptions: NextAuthOptions = {
     async authorize(credentials, req) {
         // --- Card scan path: employee scans their ID card on the login screen ---
         const c = credentials as Record<string, string> | undefined
+        const multiOrg = organizationMode() !== 'legacy'
         if (c?.type === 'card' && c?.employeeNumber) {
+          // MBM-384: a card says nothing about the organization; the till's
+          // (device key, phase 6) or, with one organization, that one
+          if (multiOrg) {
+            const orgId = currentOrganizationId() ?? fallbackOrganization()?.id
+            if (!orgId) {
+              console.log('❌ Card scan: this device is not enrolled in an organization')
+              return null
+            }
+            enterOrganizationForSignIn(orgId)
+          }
           const emp = await prisma.employees.findFirst({
             where: { employeeNumber: c.employeeNumber, isActive: true },
             select: {
@@ -73,7 +105,7 @@ export const authOptions: NextAuthOptions = {
           // MBM-351: a suspended user can't sign in until a manager lifts it
           if (emp.users.isSuspended) throw new Error('ACCOUNT_SUSPENDED')
           console.log('✅ Card scan login for:', emp.users.email)
-          return { id: emp.users.id, email: emp.users.email, name: emp.users.name, role: emp.users.role } as any
+          return { id: emp.users.id, email: emp.users.email, name: emp.users.name, role: emp.users.role, organizationId: multiOrg ? currentOrganizationId() : null } as any
         }
 
         // --- Normal email / password path ---
@@ -82,6 +114,24 @@ export const authOptions: NextAuthOptions = {
         if (!credentials?.identifier || !credentials?.password) {
           console.log('❌ Missing credentials')
           return null
+        }
+
+        // MBM-384: the overall system administrator signs in here too (→ /system)
+        const admin = await systemAdministratorSignIn(credentials.identifier, credentials.password)
+        if (admin !== undefined) {
+          console.log(admin ? '✅ System administrator signed in' : '❌ System administrator sign-in refused')
+          return admin as any
+        }
+
+        // MBM-384: the email / username tells which organization's database to check
+        let organizationId: string | null = null
+        if (multiOrg) {
+          organizationId = await findSignInOrganization(credentials.identifier)
+          if (!organizationId) {
+            console.log('❌ No organization for:', credentials.identifier)
+            return null
+          }
+          enterOrganizationForSignIn(organizationId)
         }
 
         console.log('🔍 Searching for user in database...')
@@ -132,6 +182,7 @@ export const authOptions: NextAuthOptions = {
           email: user.email,
           name: user.name,
           role: user.role,
+          organizationId,
         } as any
       }
     })
@@ -147,14 +198,20 @@ export const authOptions: NextAuthOptions = {
         t.sub = (user as any).id
         t.sessionId = `${t.sub}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
         t.loginTime = Date.now()
+        // MBM-384: server.ts reads these from the cookie on every request
+        t.organizationId = (user as any).organizationId ?? null
+        t.kind = (user as any).kind === 'SYSTEM_ADMIN' ? 'SYSTEM_ADMIN' : 'USER'
 
         console.log('🔑 New session created:', t.sessionId, 'for user:', (user as any).email)
+        // System administrators have no organization, so no Signed-in Users row
+        if (t.kind === 'SYSTEM_ADMIN') return token
         // MBM-351: record the sign-in (workstation, time) for the Signed-in Users screen
         try { await registerSession(t.sessionId, t.sub) } catch (e) { console.error('[auth] could not record session:', e) }
       } else {
         // MBM-351: a manager may have signed this session out (or suspended the
         // user). Throwing makes NextAuth clear the cookie: signed out everywhere.
         const t: any = token
+        if (t.kind === 'SYSTEM_ADMIN') return token
         if (!(await isSessionAllowed(t.sessionId, t.sub, t.loginTime))) {
           throw new Error('SESSION_ENDED')
         }
@@ -171,6 +228,8 @@ export const authOptions: NextAuthOptions = {
         s.user.name = t.name || s.user.name || null
         s.sessionId = t.sessionId
         s.loginTime = t.loginTime
+        s.user.organizationId = t.organizationId ?? null
+        s.user.kind = t.kind ?? 'USER'
       }
       return session
     },
@@ -193,7 +252,7 @@ export const authOptions: NextAuthOptions = {
       })
     },
     async signOut({ token, session }) {
-      await markSignedOut((token as any)?.sessionId || (session as any)?.sessionId)
+      if ((token as any)?.kind !== 'SYSTEM_ADMIN') await markSignedOut((token as any)?.sessionId || (session as any)?.sessionId)
       console.log('🚪 Sign-out event:', {
         sessionId: (token as any)?.sessionId || (session as any)?.sessionId,
         userId: (token as any)?.sub || (session as any)?.users?.id,

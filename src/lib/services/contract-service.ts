@@ -1,7 +1,7 @@
-import { PrismaClient, Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
+import { prisma } from '@/lib/prisma' // MBM-384: the organization's database
 import { randomUUID } from 'crypto'
 
-const prisma = new PrismaClient()
 
 async function resolveFetch(): Promise<any> {
   if ((globalThis as any).fetch) return (globalThis as any).fetch

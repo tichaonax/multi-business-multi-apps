@@ -1,6 +1,5 @@
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '@/lib/prisma'; // MBM-384: the organization's database
 
-const prisma = new PrismaClient();
 
 /**
  * R710 Expense Account Utility Functions

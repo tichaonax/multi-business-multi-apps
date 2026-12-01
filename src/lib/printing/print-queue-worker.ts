@@ -3,7 +3,7 @@
  * Automatically processes pending print jobs every few seconds
  */
 
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '@/lib/prisma'; // MBM-384: the organization's database
 import { printRawData } from './windows-raw-printer';
 import { checkPrinterConnectivity } from './printer-service';
 import {
@@ -18,7 +18,6 @@ import {
 } from './print-job-queue';
 import type { LabelData } from '@/types/printing';
 
-const prisma = new PrismaClient();
 
 // Worker configuration
 const POLL_INTERVAL = 3000; // Check queue every 3 seconds
@@ -546,7 +545,7 @@ export async function triggerCleanup(): Promise<void> {
  */
 export async function cleanup(): Promise<void> {
   stopPrintQueueWorker();
-  await prisma.$disconnect();
+  // MBM-384: the shared client stays connected (it serves every request)
 }
 
 // Handle process termination

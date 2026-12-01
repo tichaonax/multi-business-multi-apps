@@ -66,6 +66,8 @@ model SystemAdmins {
 model UserDirectory {
   id             String        @id @default(uuid())
   email          String        @unique
+  /// People can also sign in by username, so it is unique system-wide too
+  username       String?       @unique
   organizationId String
   /// Users.id inside the organization's database
   userId         String
