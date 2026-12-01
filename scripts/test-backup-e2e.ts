@@ -84,6 +84,8 @@ const NEW_TABLE_KEYS = [
   'farmControlCameraBusinesses', 'farmControlUserLinks', 'farmCameraUserPreferences',
   // My shortcuts (MBM-360)
   'userPageVisits',
+  // Farm camera 🔕 pauses (MBM-340; added MBM-383)
+  'farmCameraAlertPauses',
   // Supplier / Contractor / Payee Category System (MBM-220)
   'supplierCategoryGroups', 'supplierCategories',
   'contractorCategoryGroups', 'contractorCategories',

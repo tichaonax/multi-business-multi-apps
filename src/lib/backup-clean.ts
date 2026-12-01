@@ -1373,6 +1373,10 @@ export async function createCleanBackup(
   businessData.farmCameraUserPreferences = await prisma.farmCameraUserPreferences.findMany({
     where: { userId: { in: userIds } }
   })
+  // MBM-340 — cameras each person paused (🔕) in MBM (MBM-383: was missed)
+  businessData.farmCameraAlertPauses = await prisma.farmCameraAlertPauses.findMany({
+    where: { userId: { in: userIds } }
+  })
   // MBM-360 — per-user "My shortcuts" (pages opened, pinned, hidden)
   businessData.userPageVisits = await prisma.userPageVisits.findMany({
     where: { userId: { in: userIds } }
@@ -2003,7 +2007,8 @@ export async function createCleanBackup(
     // is server-specific and not backed up).
     // 6.52.0 (2026-11-15): MBM-333 comboPaymentRequestReturns.
     // 6.53.0 (2026-11-28): MBM-360 userPageVisits.
-    schemaVersion: '6.54.0', // MBM-371: inventoryAlertAcknowledgements
+    // 6.54.0 (2026-11-29): MBM-371 inventoryAlertAcknowledgements.
+    schemaVersion: '6.55.0', // MBM-383: farmCameraAlertPauses (MBM-340, was missed)
     checksums: {
       businessData: businessDataChecksum,
       deviceData: deviceDataChecksum

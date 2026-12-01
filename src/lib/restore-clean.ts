@@ -396,6 +396,7 @@ export const RESTORE_ORDER = [
   'farmControlUserLinks',      // MBM-331: depends on users (@unique userId)
   'farmCameraUserPreferences', // MBM-331: depends on users (@unique userId)
   'userPageVisits', // MBM-360: depends on users (unique userId + path)
+  'farmCameraAlertPauses', // MBM-340 (added MBM-383): depends on users (unique userId + cameraId)
 
   // Notifications
   'appNotifications',   // Depends on users
@@ -530,6 +531,7 @@ const UNIQUE_CONSTRAINT_FIELDS: Record<string, string | { fields: string[] }> = 
   'farmControlUserLinks': 'userId',
   'farmCameraUserPreferences': 'userId',
   'userPageVisits': { fields: ['userId', 'path'] }, // MBM-360
+  'farmCameraAlertPauses': { fields: ['userId', 'cameraId'] }, // MBM-340 (added MBM-383)
 
   // Coupons: unique on (businessId, code) — cross-server restores can have same code, different id
   'coupons': { fields: ['businessId', 'code'] },
