@@ -18,6 +18,14 @@
  * these keys) — so this ships as a like-for-like relocation, opt-in only.
  */
 
+import { forEachOrganization, jobHeaders } from './organization-jobs'
+import type { OrganizationInfo } from './organizations'
+
+// MBM-384 phase 7: the jobs below that work on an organization's data call the
+// API once per organization licensed for their module, with jobHeaders(org)
+// in place of a sign-in. The print-worker health check is for the whole
+// server (/api/health needs no organization) and is unchanged.
+
 const APP_BASE_URL = process.env.APP_BASE_URL || `http://localhost:${process.env.PORT || '8080'}`
 
 function boolEnv(name: string): boolean {
@@ -88,11 +96,11 @@ function startWifiTokenSanitization(): void {
 
   console.log(`[Background Jobs] Starting WiFi token sanitization (${url}, interval: ${interval / 3600000}h)`)
 
-  const runSanitization = async () => {
+  const runSanitization = async (org: OrganizationInfo | null) => {
     try {
       const controller = new AbortController()
       const timeoutId = setTimeout(() => controller.abort(), 300000) // 5 minute timeout
-      const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal })
+      const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...jobHeaders(org) }, signal: controller.signal })
       clearTimeout(timeoutId)
 
       if (!response.ok) {
@@ -120,8 +128,9 @@ function startWifiTokenSanitization(): void {
   }
 
   // Run once shortly after startup, then on the configured interval.
-  setTimeout(runSanitization, 10000)
-  setInterval(runSanitization, interval)
+  const tick = () => { forEachOrganization('WiFi Token Sanitization', 'wifiEsp32', runSanitization) }
+  setTimeout(tick, 10000)
+  setInterval(tick, interval)
 }
 
 function startR710ConnectedClientsSync(): void {
@@ -132,11 +141,11 @@ function startR710ConnectedClientsSync(): void {
 
   console.log(`[Background Jobs] Starting R710 connected clients sync (${url}, interval: ${interval / 60000}min)`)
 
-  const run = async () => {
+  const run = async (org: OrganizationInfo | null) => {
     try {
       const controller = new AbortController()
       const timeoutId = setTimeout(() => controller.abort(), 120000)
-      const response = await fetch(url, { method: 'GET', headers: { 'Content-Type': 'application/json' }, signal: controller.signal })
+      const response = await fetch(url, { method: 'GET', headers: { 'Content-Type': 'application/json', ...jobHeaders(org) }, signal: controller.signal })
       clearTimeout(timeoutId)
 
       if (!response.ok) {
@@ -159,8 +168,9 @@ function startR710ConnectedClientsSync(): void {
     }
   }
 
-  run()
-  setInterval(run, interval)
+  const tick = () => { forEachOrganization('R710 Sync', 'wifiR710', run) }
+  tick()
+  setInterval(tick, interval)
 }
 
 function startEsp32ConnectedClientsSync(): void {
@@ -171,11 +181,11 @@ function startEsp32ConnectedClientsSync(): void {
 
   console.log(`[Background Jobs] Starting ESP32 connected clients sync (${url}, interval: ${interval / 60000}min)`)
 
-  const run = async () => {
+  const run = async (org: OrganizationInfo | null) => {
     try {
       const controller = new AbortController()
       const timeoutId = setTimeout(() => controller.abort(), 120000)
-      const response = await fetch(url, { method: 'GET', headers: { 'Content-Type': 'application/json' }, signal: controller.signal })
+      const response = await fetch(url, { method: 'GET', headers: { 'Content-Type': 'application/json', ...jobHeaders(org) }, signal: controller.signal })
       clearTimeout(timeoutId)
 
       if (!response.ok) {
@@ -198,6 +208,7 @@ function startEsp32ConnectedClientsSync(): void {
     }
   }
 
-  run()
-  setInterval(run, interval)
+  const tick = () => { forEachOrganization('ESP32 Sync', 'wifiEsp32', run) }
+  tick()
+  setInterval(tick, interval)
 }

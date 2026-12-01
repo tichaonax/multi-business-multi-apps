@@ -10,11 +10,14 @@
   1. checks the zip's SHA-256 and that this server's Node matches the release;
   2. says which release is installed now and which one this is;
   3. checks the settings (.env.local) with the NEW release's checker;
-  4. backs up the database first (backup-now.ps1), and stops if that fails;
+  4. backs up the databases first (backup-now.ps1: every organization's and
+     the system database), and stops if that fails;
   5. stops the service, keeps the running release in C:\MBM\previous\, puts the
      new one in C:\MBM\app and moves this server's own files into it
      (.env.local, certs, data, backups, logs, uploads, the service's files);
-  6. applies the new migrations (prisma migrate deploy, never db push);
+  6. applies the new migrations (prisma migrate deploy, never db push) to the
+     system database (created if missing), the main database and every other
+     organization's database (scripts/organizations-db.js, MBM-384);
   7. starts the service and asks the RUNNING server which release answers,
      restarting once if it's the old one;
   8. keeps the last 3 previous releases.
@@ -230,7 +233,11 @@ Step "6. Migrations"
 Set-DeployStatus 'migrate'
 Push-Location $App
 try {
-  & node node_modules\prisma\build\index.js migrate deploy
+  # MBM-384: the system database (created if missing), the main database and
+  # every other organization's database. A release from before organizations
+  # has no such script: the main database only, as before.
+  if (Test-Path 'scripts\organizations-db.js') { & node scripts\organizations-db.js migrate }
+  else { & node node_modules\prisma\build\index.js migrate deploy }
   $migExit = $LASTEXITCODE
 } finally { Pop-Location }
 if ($migExit -ne 0) {

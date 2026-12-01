@@ -11,8 +11,15 @@
     MBM's own database user;
   - shows the counts of a few main tables, to compare with the old server.
   05-install.ps1 then applies only the migrations newer than the backup.
+
+  MBM-384, a server with organizations: backup-now.ps1 also makes
+  mbm-<computer>-<date>.system.dump and one .<slug>.dump per other
+  organization. Restore the main one as above, then each of those with
+  -Database <its database name> (created if missing; same server and login):
+    restore.ps1 -Dump ...\mbm-OLD-<date>.system.dump -Database <main name>_system
+    restore.ps1 -Dump ...\mbm-OLD-<date>.acme.dump   -Database mbm_org_acme
 #>
-param([Parameter(Mandatory = $true)][string]$Dump, [string]$Root = 'C:\MBM', [switch]$Yes)
+param([Parameter(Mandatory = $true)][string]$Dump, [string]$Root = 'C:\MBM', [string]$Database = '', [switch]$Yes)
 $ErrorActionPreference = 'Stop'
 $App = Join-Path $Root 'app'
 
@@ -37,6 +44,20 @@ if (-not (Test-Path $envFile)) { Halt "$envFile is missing: run 04-configure.ps1
 $m = Select-String -Path $envFile -Pattern '^\s*DATABASE_URL\s*=\s*(.*)$' | Select-Object -Last 1
 $url = ($m.Matches[0].Groups[1].Value.Trim().Trim('"').Trim("'") -split '\?')[0]
 $bin = Split-Path (Get-ChildItem 'C:\Program Files\PostgreSQL\*\bin\pg_restore.exe' | Sort-Object FullName -Descending | Select-Object -First 1).FullName
+if ($Database) {
+  # MBM-384: another database on the same server (the system database, an organization's)
+  if ($Database -notmatch '^[a-z0-9_]{1,63}$') { Halt "-Database: lower-case letters, digits and _ only" }
+  $b = New-Object UriBuilder ([Uri]$url)
+  $b.Path = '/postgres'; $adminUrl = $b.Uri.AbsoluteUri
+  $b.Path = '/' + $Database; $url = $b.Uri.AbsoluteUri
+  $exists = (& "$bin\psql.exe" -d $adminUrl -tAc "SELECT 1 FROM pg_database WHERE datname = '$Database'")
+  if ($LASTEXITCODE -ne 0) { Halt "can't reach the database server named in .env.local" }
+  if (-not $exists) {
+    & "$bin\psql.exe" -d $adminUrl -c "CREATE DATABASE `"$Database`"" | Out-Null
+    if ($LASTEXITCODE -ne 0) { Halt "couldn't create the database $Database (above)" }
+    Ok "created the empty database $Database"
+  }
+}
 $tables = (& "$bin\psql.exe" -d $url -tAc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'")
 if ($LASTEXITCODE -ne 0) { Halt "can't reach the database named in .env.local" }
 if ([int]$tables -gt 0) { Halt "the database has $tables tables already. Restore only goes into an empty database: nothing was changed." }

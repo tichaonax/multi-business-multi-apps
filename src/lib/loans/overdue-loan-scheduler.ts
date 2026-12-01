@@ -5,6 +5,7 @@
  */
 
 import { schedule } from 'node-cron'
+import { forEachOrganization, orgLabel } from '@/lib/organization-jobs'
 import { sweepOverdueLoans } from './overdue-loan-sweep'
 
 let started = false
@@ -14,14 +15,15 @@ export function startOverdueLoanScheduler(): void {
   started = true
 
   // 07:15 — just after the receipt reminder sweep, same start-of-day slot.
-  schedule('15 7 * * *', async () => {
+  // MBM-384: once per organization licensed for loans
+  schedule('15 7 * * *', () => forEachOrganization('Overdue Loan Scheduler', 'loans', async (org) => {
     try {
       const result = await sweepOverdueLoans()
-      console.log(`[Overdue Loan Scheduler] Scanned ${result.scanned} active loan(s), flagged ${result.flagged} overdue`)
+      console.log(`[Overdue Loan Scheduler]${orgLabel(org)} Scanned ${result.scanned} active loan(s), flagged ${result.flagged} overdue`)
     } catch (error) {
-      console.error('[Overdue Loan Scheduler] Scheduled run failed:', error)
+      console.error(`[Overdue Loan Scheduler]${orgLabel(org)} Scheduled run failed:`, error)
     }
-  })
+  }))
 
   console.log('[Overdue Loan Scheduler] Started — sweeping nightly at 07:15')
 }

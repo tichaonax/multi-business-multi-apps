@@ -12,6 +12,7 @@ import { getToken } from 'next-auth/jwt'
 import { organizationMode, findOrganization, fallbackOrganization, listOrganizations } from './organizations'
 import { isOrganizationFilePath, findStoredFile } from './org-files'
 import { deviceFromKey, DEVICE_HEADER } from './system/devices'
+import { organizationOfJobCall } from './organization-jobs'
 import { licenceStatesFor } from './licensing/licence-cache'
 import { missingModuleForPath, MODULES } from './licensing/modules'
 
@@ -112,6 +113,11 @@ export async function decideRequest(req: IncomingMessage, path: string): Promise
       } }
     }
     organizationId = device.organizationId
+  }
+  // Phase 7: a background job's call to this server's own API (secret known only to this process)
+  if (!organizationId && (req.headers['x-mbm-job'] || req.headers['x-mbm-job-organization'])) {
+    organizationId = organizationOfJobCall(req.headers)
+    if (!organizationId) return { action: 'reply', status: 401, json: { error: 'Sign in required' } }
   }
 
   if (mode === 'multi') {

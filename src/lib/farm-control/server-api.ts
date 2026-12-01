@@ -7,6 +7,7 @@
 //   by name, as entered.
 // Runs in the server process (the alerts poller): no next-auth / next/server.
 import { signAssertion } from './server'
+import { currentOrganizationId } from '@/lib/organization-context'
 
 type Integration = { id: string; baseUrl: string; integrationId: string; audience: string; keyId: string; allowedOrigins: string[] }
 
@@ -22,7 +23,8 @@ export class FarmServerError extends Error {
 }
 
 const sessions = new Map<string, { token: string; expiresAt: number }>()
-const keyFor = (i: Integration, userId: string) => `${i.id}|${i.baseUrl}|${i.integrationId}|${userId}`
+// MBM-384: sign-ins are kept per organization
+const keyFor = (i: Integration, userId: string) => `${currentOrganizationId() ?? ''}|${i.id}|${i.baseUrl}|${i.integrationId}|${userId}`
 
 async function request(i: Integration, method: string, path: string, body?: unknown, token?: string, raw = false): Promise<any> {
   const origin = i.allowedOrigins[0]

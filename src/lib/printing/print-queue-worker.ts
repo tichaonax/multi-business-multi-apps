@@ -17,6 +17,8 @@ import {
   markBarcodeJobAsFailed,
 } from './print-job-queue';
 import type { LabelData } from '@/types/printing';
+import { forEachOrganization } from '@/lib/organization-jobs';
+import { currentOrganizationId } from '@/lib/organization-context';
 
 
 // Worker configuration
@@ -159,9 +161,10 @@ async function purgeOldPrintJobs(): Promise<void> {
       console.log(`🗑️  Purged ${deleteResult.count} print jobs older than 4 months`);
     }
 
-    // Update last cleanup time
+    // Update last cleanup time (MBM-384: per organization)
     const state = getWorkerState();
     state.lastCleanup = new Date();
+    lastCleanupByOrg.set(currentOrganizationId() ?? '', Date.now());
   } catch (error) {
     console.error('Error purging old print jobs:', error);
   }
@@ -170,15 +173,16 @@ async function purgeOldPrintJobs(): Promise<void> {
 /**
  * Check if cleanup should run and execute if needed
  */
+// MBM-384: each organization's queue is cleaned once a day
+const lastCleanupByOrg = new Map<string, number>();
+
 async function checkAndRunCleanup(): Promise<void> {
-  const state = getWorkerState();
-  const now = new Date();
+  const last = lastCleanupByOrg.get(currentOrganizationId() ?? '');
 
   // Run cleanup if:
-  // 1. Never run before, OR
+  // 1. Never run before (for this organization), OR
   // 2. Last cleanup was more than CLEANUP_INTERVAL ago
-  const shouldRunCleanup = !state.lastCleanup ||
-    (now.getTime() - state.lastCleanup.getTime()) >= CLEANUP_INTERVAL;
+  const shouldRunCleanup = !last || (Date.now() - last) >= CLEANUP_INTERVAL;
 
   if (shouldRunCleanup) {
     await purgeOldPrintJobs();
@@ -345,6 +349,17 @@ async function processQueue(): Promise<void> {
   if (state.isProcessing) {
     return;
   }
+  // MBM-384: each organization's queue in turn (one job each per tick), inside it
+  state.isProcessing = true;
+  try {
+    await forEachOrganization('print worker', null, () => processQueueHere());
+  } finally {
+    state.isProcessing = false;
+  }
+}
+
+/** One job from the current organization's queue */
+async function processQueueHere(): Promise<void> {
 
   // Hoisted so the catch block below can mark THIS job failed, not
   // whatever getNextPendingJob() happens to return next (a bug found
@@ -355,8 +370,6 @@ async function processQueue(): Promise<void> {
   let currentJobId: string | null = null;
 
   try {
-    state.isProcessing = true;
-
     // Check if we need to run cleanup (once per day)
     await checkAndRunCleanup();
 
@@ -505,8 +518,6 @@ async function processQueue(): Promise<void> {
       }
     }
 
-  } finally {
-    state.isProcessing = false;
   }
 }
 

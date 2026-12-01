@@ -10,6 +10,7 @@
  */
 
 import { schedule } from 'node-cron'
+import { forEachOrganization, orgLabel } from '@/lib/organization-jobs'
 import { sweepOutstandingReceiptReminders } from './receipt-review-notify'
 
 let started = false
@@ -19,14 +20,15 @@ export function startReceiptReminderScheduler(): void {
   started = true
 
   // 07:00 — a normal start-of-day time to land reminders.
-  schedule('0 7 * * *', async () => {
+  // MBM-384: once per organization licensed for expenseAccounts
+  schedule('0 7 * * *', () => forEachOrganization('Receipt Reminder Scheduler', 'expenseAccounts', async (org) => {
     try {
       const result = await sweepOutstandingReceiptReminders()
-      console.log(`[Receipt Reminder Scheduler] ${result.payments} outstanding payment(s): ${result.requesterReminders} requester reminder(s), ${result.cashierReminders} cashier reminder(s)`)
+      console.log(`[Receipt Reminder Scheduler]${orgLabel(org)} ${result.payments} outstanding payment(s): ${result.requesterReminders} requester reminder(s), ${result.cashierReminders} cashier reminder(s)`)
     } catch (error) {
-      console.error('[Receipt Reminder Scheduler] Scheduled run failed:', error)
+      console.error(`[Receipt Reminder Scheduler]${orgLabel(org)} Scheduled run failed:`, error)
     }
-  })
+  }))
 
   console.log('[Receipt Reminder Scheduler] Started — sweeping nightly at 07:00')
 }

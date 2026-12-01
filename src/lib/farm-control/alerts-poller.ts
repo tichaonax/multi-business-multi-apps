@@ -23,6 +23,8 @@ import { emitToUsers } from '@/lib/customer-display/socket-server'
 import { FARM_CAMERA_ALERTS_ROOM_NAME, getOrCreateSystemRoom, postSystemMessage } from '@/lib/chat/rooms'
 import { getCameraPreferences, getCameraSiteIds, getFarmControlIntegration, getUserCameraAccess, isIntegrationReady, loadCameraUser } from './server'
 import { farmErrorText, farmServerCall } from './server-api'
+import { forEachOrganization } from '@/lib/organization-jobs'
+import { currentOrganizationId } from '@/lib/organization-context'
 
 export const FARM_ALERT_NOTIFICATION_TYPE = 'FARM_CAMERA_ALERT' as const
 const INTERVAL_MS = 60_000
@@ -71,7 +73,7 @@ const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n 
 interface ChatEvent { text: string; linkUrl: string; alertId: string; changedAt: Date; userIds: string[] }
 
 let running = false
-let lastCleanup = 0
+const lastCleanup = new Map<string, number>() // MBM-384: per organization
 
 export async function runFarmAlertsOnce(): Promise<void> {
   if (running) return
@@ -144,8 +146,9 @@ export async function runFarmAlertsOnce(): Promise<void> {
       data: { alertsLastRunAt: new Date(), alertsUsers: checked, alertsLastError: failures > 0 && failures === checked ? lastError : null },
     })
 
-    if (Date.now() - lastCleanup > 60 * 60_000) {
-      lastCleanup = Date.now()
+    const orgKey = currentOrganizationId() ?? ''
+    if (Date.now() - (lastCleanup.get(orgKey) ?? 0) > 60 * 60_000) {
+      lastCleanup.set(orgKey, Date.now())
       await prisma.farmControlAlertDeliveries.deleteMany({ where: { state: 'resolved', updatedAt: { lt: new Date(Date.now() - KEEP_RESOLVED_MS) } } })
     }
   } catch (err) {
@@ -251,7 +254,9 @@ let started = false
 export function startFarmAlertsScheduler(): void {
   if (started) return
   started = true
-  setTimeout(() => { runFarmAlertsOnce() }, 15_000) // shortly after start-up
-  setInterval(() => { runFarmAlertsOnce() }, INTERVAL_MS)
+  // MBM-384: each organization licensed for Farm cameras, in turn
+  const tick = () => { forEachOrganization('farm-alerts', 'farmCameras', () => runFarmAlertsOnce()) }
+  setTimeout(tick, 15_000) // shortly after start-up
+  setInterval(tick, INTERVAL_MS)
   console.log('[Farm Alerts] Started — checking Farm Control alerts every minute')
 }

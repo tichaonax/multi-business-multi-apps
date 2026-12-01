@@ -171,6 +171,12 @@ try {
   const migrations = fs.readdirSync(path.join(work, 'prisma', 'migrations'))
     .filter(d => fs.statSync(path.join(work, 'prisma', 'migrations', d)).isDirectory())
     .sort()
+  // MBM-384: the system database's own migrations (prisma-system/)
+  const sysDir = path.join(work, 'prisma-system', 'migrations')
+  const sysMigrations = fs.existsSync(sysDir) ? fs.readdirSync(sysDir).filter(d => fs.statSync(path.join(sysDir, d)).isDirectory()).sort() : []
+  for (const f of ['scripts/organizations-db.js', 'dist/scripts/adopt-default-organization.js', 'node_modules/.prisma/system-client/index.js']) {
+    if (!fs.existsSync(path.join(work, f))) throw new Error(`the release has no ${f} (organizations: deploys need it)`)
+  }
   const info = {
     name,
     version: `${pkg.version}+${stamp}.${short}`,
@@ -181,13 +187,14 @@ try {
     node: process.version,
     platform: `${process.platform}-${process.arch}`,
     migrations: { count: migrations.length, last: migrations[migrations.length - 1] },
+    systemMigrations: { count: sysMigrations.length, last: sysMigrations[sysMigrations.length - 1] ?? null },
     lockfile,
     electron: electronInfo,
     // MBM-381: the R710 agent this release's POS app carries (tills must match)
     agent: { version: JSON.parse(fs.readFileSync(path.join(work, 'agent', 'r710-local-agent', 'package.json'), 'utf8')).version },
   }
   fs.writeFileSync(path.join(work, 'release.json'), JSON.stringify(info, null, 2))
-  ok(`release.json: ${info.version}, ${info.migrations.count} migrations (last ${info.migrations.last})`)
+  ok(`release.json: ${info.version}, ${info.migrations.count} migrations (last ${info.migrations.last}), system database ${info.systemMigrations.count}`)
 
   // 5. Zip and its SHA-256
   const zip = path.join(OUT, `${name}.zip`)

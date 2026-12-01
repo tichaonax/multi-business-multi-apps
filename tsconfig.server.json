@@ -18,7 +18,8 @@
   },
   "include": [
     "server.ts",
-    "src/lib/customer-display/**/*.ts"
+    "src/lib/customer-display/**/*.ts",
+    "scripts/adopt-default-organization.ts"
   ],
   "exclude": [
     "node_modules",

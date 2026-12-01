@@ -11,6 +11,7 @@
  */
 
 import { schedule } from 'node-cron'
+import { forEachOrganization, orgLabel } from '@/lib/organization-jobs'
 import { runAutoGenerationCheck } from './auto-generate-service'
 
 let started = false
@@ -19,16 +20,17 @@ export function startAutoGenerateScheduler(): void {
   if (started) return
   started = true
 
-  schedule('*/10 * * * *', async () => {
+  // MBM-384: once per organization licensed for wifiR710
+  schedule('*/10 * * * *', () => forEachOrganization('R710 Auto-Gen Scheduler', 'wifiR710', async (org) => {
     try {
       const result = await runAutoGenerationCheck()
       if (result.tokensGenerated > 0 || result.errors.length > 0) {
-        console.log(`[R710 Auto-Gen Scheduler] ${result.tokensGenerated} token(s) generated across ${result.businessesProcessed} business(es), ${result.errors.length} error(s)`)
+        console.log(`[R710 Auto-Gen Scheduler]${orgLabel(org)} ${result.tokensGenerated} token(s) generated across ${result.businessesProcessed} business(es), ${result.errors.length} error(s)`)
       }
     } catch (error) {
-      console.error('[R710 Auto-Gen Scheduler] Scheduled check failed:', error)
+      console.error(`[R710 Auto-Gen Scheduler]${orgLabel(org)} Scheduled check failed:`, error)
     }
-  })
+  }))
 
   console.log('[R710 Auto-Gen Scheduler] Started — checking every 10 minutes')
 }

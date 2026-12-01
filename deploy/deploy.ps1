@@ -448,12 +448,15 @@ else {
 $Phases['copy'] = Took $c0
 
 # MBM-379: the server's install script and its "being updated" page come from
-# here each time, so a server never runs an older copy
-foreach ($f in 'install-release.ps1', 'maintenance-page.js') {
+# here each time, so a server never runs an older copy. MBM-384: so do the
+# backup (install-release.ps1 runs it: every organization's database), the
+# restore and the one-time default-organization step
+$setupFiles = 'install-release.ps1', 'maintenance-page.js', 'backup-now.ps1', 'restore.ps1', 'adopt-organizations.ps1'
+foreach ($f in $setupFiles) {
   & scp.exe @(SshArgs $t) (Join-Path $PSScriptRoot "server\$f") "$($t.user)@$($t.host):C:/MBM/setup/$f"
   if ($LASTEXITCODE -ne 0) { Halt "copying $f to C:\MBM\setup failed: nothing was installed." }
 }
-Ok "install-release.ps1 and maintenance-page.js updated in C:\MBM\setup"
+Ok (($setupFiles -join ', ') + " updated in C:\MBM\setup")
 
 # ---------------------------------------------------------------- install
 Step "Installing on $($t.name) (install-release.ps1: backup, switch, migrations, start)"
@@ -461,8 +464,9 @@ $i0 = Get-Date
 $code = RemoteTask $t 'C:\MBM\setup\install-release.ps1' "-Zip C:\MBM\incoming\$name.zip"
 $installOut = @($script:streamed)
 $Phases['install'] = Took $i0
-$backup = $null
-foreach ($o in $installOut) { if ($o.line -match 'OK\s+backup (\S.*)$') { $backup = $Matches[1] } }
+# MBM-384: one backup per database (main, system, each other organization)
+$backups = @()
+foreach ($o in $installOut) { if ($o.line -match 'OK\s+backup (\S.*)$') { $backups += $Matches[1] } }
 # Downtime: from "5. Switch" (the service stops) to "the server answers"
 $down = $null
 $sw = $installOut | Where-Object { $_.line -match '== 5\. Switch' } | Select-Object -First 1
@@ -523,7 +527,7 @@ Info "built from  $branchShown, commit $($rel.commit.Substring(0, 8))"
 Info "release     $oldName -> $(if ($nowName) { $nowName } else { '?' })"
 Info "version     $(if ($after -and $after.release) { $after.release.version } else { '?' })$(if ($answered) { " (answers at $($t.url))" })"
 Info ("migrations  " + $(if ($null -eq $migNew) { "$($rel.migrations.count) in all" } elseif ($migNew -gt 0) { "$migNew new" } else { "none new" }))
-if ($backup) { Info "backup      $backup (C:\MBM\backups on the server)" }
+foreach ($b in $backups) { Info "backup      $b (C:\MBM\backups on the server)" }
 if ($down) { Info "downtime    about $down (service stopped -> the new version answering)" }
 Info ("time        " + (($Phases.GetEnumerator() | ForEach-Object { "$($_.Key) $($_.Value)" }) -join ', ') + "; all " + (Took $Started))
 if ($result -eq 'ok') {

@@ -23,6 +23,18 @@ import { prisma } from '@/lib/prisma'
 import { getCameraPreferences, getFarmControlIntegration, getUserCameraAccess, isIntegrationReady, loadCameraUser } from './server'
 import { farmErrorText, farmServerCall, farmServerFetch, FarmServerError } from './server-api'
 import { alertEvent, alertGoingOn, alertStopped, cleanOldAlerts, pausedCameras, triggerOf } from './alert-store'
+import { forEachOrganization } from '@/lib/organization-jobs'
+import { currentOrganizationId } from '@/lib/organization-context'
+import { withinOrganization } from '@/lib/agent-organization'
+
+/**
+ * MBM-384 phase 7: watchers belong to an organization (its people, its Farm
+ * Control connection); the list is refreshed per organization licensed for
+ * Farm cameras, and each organization's cameras are polled inside it. The
+ * key is "" with no organizations.
+ */
+const orgKeyHere = () => currentOrganizationId() ?? ''
+const watcherKey = (orgKey: string, userId: string) => `${orgKey}|${userId}`
 
 const FAST_MS = 5_000
 const LIST_MS = 60_000
@@ -33,6 +45,7 @@ interface CameraFinding { cameraId: number | string; name: string; site?: { id: 
 interface CameraEvent extends CameraFinding { id: number | string; start: string; end?: string | null; pictureUrl?: string | null }
 
 interface Watcher {
+  orgKey: string
   userId: string
   name: string | null
   cameraIds: Set<string> // alerting AND allowed by MBM
@@ -46,26 +59,41 @@ interface Watcher {
 
 /** Shared with the admin route (same process, possibly another module copy) */
 interface MotionStatus { lastRunAt: number | null; watching: number; lastError: string | null }
-const g = globalThis as unknown as { __farmMotion?: { watchers: Map<string, Watcher>; status: MotionStatus } }
-const state = (g.__farmMotion ||= { watchers: new Map(), status: { lastRunAt: null, watching: 0, lastError: null } })
+const g = globalThis as unknown as { __farmMotion?: { watchers: Map<string, Watcher>; statusByOrg?: Map<string, MotionStatus> } }
+const state: { watchers: Map<string, Watcher>; statusByOrg?: Map<string, MotionStatus> } = (g.__farmMotion ||= { watchers: new Map() })
+const statusByOrg = (state.statusByOrg ||= new Map())
+const statusOf = (orgKey: string): MotionStatus => {
+  let st = statusByOrg.get(orgKey)
+  if (!st) statusByOrg.set(orgKey, (st = { lastRunAt: null, watching: 0, lastError: null }))
+  return st
+}
+const watchersOf = (orgKey: string) => [...state.watchers.values()].filter(w => w.orgKey === orgKey)
 
 export function getFarmMotionStatus(): MotionStatus & { people: { userId: string; checkedAt: number; error: string | null; cameras: number }[] } {
+  const orgKey = orgKeyHere() // the asking organization's only
   return {
-    ...state.status,
-    people: [...state.watchers.values()].map(w => ({ userId: w.userId, checkedAt: w.checkedAt, error: w.error, cameras: w.cameraIds.size })),
+    ...statusOf(orgKey),
+    people: watchersOf(orgKey).map(w => ({ userId: w.userId, checkedAt: w.checkedAt, error: w.error, cameras: w.cameraIds.size })),
   }
 }
 
 // ── Every minute: who has alerting cameras ─────────────────────────────────
 
-let listing = false
-let lastClean = 0
+const listing = new Set<string>()
+const lastClean = new Map<string, number>()
+/** Refresh the watchers of the current organization */
 async function refreshWatchers(): Promise<void> {
-  if (listing) return
-  listing = true
+  const orgKey = orgKeyHere()
+  const status = statusOf(orgKey)
+  if (listing.has(orgKey)) return
+  listing.add(orgKey)
   try {
     const integration = await getFarmControlIntegration()
-    if (!isIntegrationReady(integration)) { state.watchers.clear(); state.status.watching = 0; return }
+    if (!isIntegrationReady(integration)) {
+      for (const w of watchersOf(orgKey)) state.watchers.delete(watcherKey(orgKey, w.userId))
+      status.watching = 0
+      return
+    }
     const links = await prisma.farmControlUserLinks.findMany({
       where: { status: 'LINKED', users: { isActive: true } },
       select: { userId: true, users: { select: { name: true } } },
@@ -84,28 +112,35 @@ async function refreshWatchers(): Promise<void> {
         const ids = new Set((d.cameras || []).map(c => String(c.id)).filter(id => allowed.has(id)))
         if (ids.size === 0) continue
         keep.add(link.userId)
-        const w = state.watchers.get(link.userId)
+        const w = state.watchers.get(watcherKey(orgKey, link.userId))
         if (w) { w.cameraIds = ids; w.name = link.users.name }
-        else state.watchers.set(link.userId, { userId: link.userId, name: link.users.name, cameraIds: ids, cursor: null, goingOn: new Set(), seen: new Map(), waitUntil: 0, error: null, checkedAt: 0 })
+        else state.watchers.set(watcherKey(orgKey, link.userId), { orgKey, userId: link.userId, name: link.users.name, cameraIds: ids, cursor: null, goingOn: new Set(), seen: new Map(), waitUntil: 0, error: null, checkedAt: 0 })
       } catch (e) {
         lastError = farmErrorText(e)
         // Keep an existing watcher: a passing error shouldn't stop their alerts
-        if (state.watchers.has(link.userId)) keep.add(link.userId)
+        if (state.watchers.has(watcherKey(orgKey, link.userId))) keep.add(link.userId)
       }
     }
-    for (const id of [...state.watchers.keys()]) if (!keep.has(id)) state.watchers.delete(id)
-    state.status.watching = state.watchers.size
-    if (lastError) state.status.lastError = lastError
+    for (const w of watchersOf(orgKey)) if (!keep.has(w.userId)) state.watchers.delete(watcherKey(orgKey, w.userId))
+    status.watching = watchersOf(orgKey).length
+    if (lastError) status.lastError = lastError
 
-    if (Date.now() - lastClean > CLEAN_MS) {
-      lastClean = Date.now()
+    if (Date.now() - (lastClean.get(orgKey) ?? 0) > CLEAN_MS) {
+      lastClean.set(orgKey, Date.now())
       await cleanOldAlerts()
     }
   } catch (err) {
     console.error('[farm-motion] listing failed:', err)
   } finally {
-    listing = false
+    listing.delete(orgKey)
   }
+}
+
+/** Every organization licensed for Farm cameras; others' watchers are dropped */
+async function refreshAll(): Promise<void> {
+  const done = new Set<string>()
+  await forEachOrganization('farm-motion', 'farmCameras', async org => { done.add(org?.id ?? ''); await refreshWatchers() })
+  for (const [k, w] of state.watchers) if (!done.has(w.orgKey)) state.watchers.delete(k)
 }
 
 // ── Every 5 s: what the alerting cameras find ──────────────────────────────
@@ -117,11 +152,26 @@ async function pollOnce(): Promise<void> {
   if (polling || state.watchers.size === 0) return
   polling = true
   try {
+    const orgKeys = new Set([...state.watchers.values()].map(w => w.orgKey))
+    for (const orgKey of orgKeys) {
+      await withinOrganization(orgKey || null, () => pollOrganization(orgKey))
+        .catch(err => console.error(`[farm-motion] run failed${orgKey ? ` (${orgKey})` : ''}:`, err))
+    }
+  } finally {
+    polling = false
+  }
+}
+
+/** One organization's watchers (runs inside it) */
+async function pollOrganization(orgKey: string): Promise<void> {
+  const watchers = watchersOf(orgKey)
+  const status = statusOf(orgKey)
+  {
     const integration = await getFarmControlIntegration()
     if (!isIntegrationReady(integration)) return
     let failures = 0
     let lastError: string | null = null
-    for (const w of state.watchers.values()) {
+    for (const w of watchers) {
       if (Date.now() < w.waitUntil) continue
       try {
         const path = w.cursor ? `/camera-events?since=${encodeURIComponent(w.cursor)}` : '/camera-events'
@@ -139,12 +189,8 @@ async function pollOnce(): Promise<void> {
         w.waitUntil = Date.now() + 30_000 // a failing person is tried again in 30 s
       }
     }
-    state.status.lastRunAt = Date.now()
-    state.status.lastError = failures > 0 && failures === state.watchers.size ? lastError : null
-  } catch (err) {
-    console.error('[farm-motion] run failed:', err)
-  } finally {
-    polling = false
+    status.lastRunAt = Date.now()
+    status.lastError = failures > 0 && failures === watchers.length ? lastError : null
   }
 }
 
@@ -213,13 +259,13 @@ let started = false
 export function startFarmMotionScheduler(): void {
   if (started) return
   started = true
-  setTimeout(() => { refreshWatchers() }, 20_000)
-  setInterval(() => { refreshWatchers() }, LIST_MS)
+  setTimeout(() => { refreshAll() }, 20_000)
+  setInterval(() => { refreshAll() }, LIST_MS)
   setInterval(() => { pollOnce() }, FAST_MS)
   console.log('[Farm Motion] Started — camera alerts (movement / sound) every 5 s for people with alerting cameras')
 }
 
-/** After a person changes their alerting cameras: pick it up now, not within the minute */
+/** After a person changes their alerting cameras: pick it up now, not within the minute (their organization) */
 export function refreshFarmMotionSoon(): void {
   setTimeout(() => { refreshWatchers() }, 500)
 }

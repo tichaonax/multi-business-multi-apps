@@ -12,6 +12,7 @@
  * working (e.g. finishes a sale) until then.
  */
 import { prisma } from './prisma'
+import { currentOrganizationId } from './organization-context'
 
 const CHECK_MS = 10_000        // how long one answer is trusted before re-reading the row
 const SEEN_MS = 2 * 60_000     // how often lastSeenAt is written
@@ -19,6 +20,8 @@ export const SESSION_IDLE_MS = 8 * 60 * 60_000 // same as the JWT maxAge in auth
 
 type CacheEntry = { checkedAt: number; endsAt: number | null; blocked: boolean; seenAt: number }
 const cache = new Map<string, CacheEntry>()
+// MBM-384: each organization's sessions are cached apart
+const ck = (sessionId: string) => `${currentOrganizationId() ?? ''}|${sessionId}`
 
 /** "POS app (Windows)", "Chrome (Android)", … from a User-Agent. */
 export function describeDevice(ua: string | null | undefined): string {
@@ -68,7 +71,7 @@ export async function registerSession(sessionId: string, userId: string): Promis
     create: { id: sessionId, userId, ...data },
     update: { lastSeenAt: new Date(), ...data },
   })
-  cache.set(sessionId, { checkedAt: Date.now(), endsAt: null, blocked: false, seenAt: Date.now() })
+  cache.set(ck(sessionId), { checkedAt: Date.now(), endsAt: null, blocked: false, seenAt: Date.now() })
 }
 
 /**
@@ -78,7 +81,7 @@ export async function registerSession(sessionId: string, userId: string): Promis
 export async function isSessionAllowed(sessionId: string | undefined, userId: string | undefined, loginTime?: number): Promise<boolean> {
   if (!sessionId || !userId) return true
   const now = Date.now()
-  let entry = cache.get(sessionId)
+  let entry = cache.get(ck(sessionId))
 
   if (!entry || now - entry.checkedAt > CHECK_MS) {
     try {
@@ -104,7 +107,7 @@ export async function isSessionAllowed(sessionId: string | undefined, userId: st
         blocked: !user || user.isSuspended || !user.isActive,
         seenAt: row ? (entry?.seenAt ?? 0) : now,
       }
-      cache.set(sessionId, entry)
+      cache.set(ck(sessionId), entry)
     } catch (e) {
       console.error('[user-sessions] check failed, allowing session:', e)
       return true
@@ -132,7 +135,7 @@ export async function isSessionAllowed(sessionId: string | undefined, userId: st
 /** The user signed out themselves. */
 export async function markSignedOut(sessionId: string | undefined): Promise<void> {
   if (!sessionId) return
-  cache.delete(sessionId)
+  cache.delete(ck(sessionId))
   await prisma.userSessions.updateMany({
     where: { id: sessionId, endedAt: null },
     data: { endedAt: new Date(), endReason: 'SIGNED_OUT' },
@@ -158,13 +161,13 @@ export async function endSessions(
     where: { id: { in: open.map(s => s.id) } },
     data: { endedAt: endsAt, endReason: opts.reason, endedBy: opts.endedBy, endMessage: opts.message },
   })
-  open.forEach(s => cache.delete(s.id))
+  open.forEach(s => cache.delete(ck(s.id)))
   return open.map(s => ({ ...s, endsAt }))
 }
 
 /** Forget cached answers for a user (after suspending or lifting a suspension). */
 export function forgetUser(userSessionIds: string[]): void {
-  userSessionIds.forEach(id => cache.delete(id))
+  userSessionIds.forEach(id => cache.delete(ck(id)))
 }
 
 /** Sessions idle longer than the JWT lifetime can no longer be used — close their rows. */

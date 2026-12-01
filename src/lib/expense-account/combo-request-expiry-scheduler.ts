@@ -12,6 +12,7 @@
  */
 
 import { schedule } from 'node-cron'
+import { forEachOrganization, orgLabel } from '@/lib/organization-jobs'
 import { prisma } from '@/lib/prisma'
 import { emitNotification } from '@/lib/notifications/notification-emitter'
 import { isComboRequestExpired, daysRemaining, expireComboRequestTx } from './combo-request-expiry'
@@ -26,14 +27,15 @@ export function startComboRequestExpiryScheduler(): void {
   started = true
 
   // 02:30 — just after the 02:00 business target recalculation.
-  schedule('30 2 * * *', async () => {
+  // MBM-384: once per organization licensed for expenseAccounts
+  schedule('30 2 * * *', () => forEachOrganization('Combo Expiry Scheduler', 'expenseAccounts', async (org) => {
     try {
       const result = await sweepComboRequestExpiry()
-      console.log(`[Combo Expiry Scheduler] Expired ${result.expired}, warned ${result.warned} request(s)`)
+      console.log(`[Combo Expiry Scheduler]${orgLabel(org)} Expired ${result.expired}, warned ${result.warned} request(s)`)
     } catch (error) {
-      console.error('[Combo Expiry Scheduler] Scheduled run failed:', error)
+      console.error(`[Combo Expiry Scheduler]${orgLabel(org)} Scheduled run failed:`, error)
     }
-  })
+  }))
 
   console.log('[Combo Expiry Scheduler] Started — sweeping nightly at 02:30')
 }

@@ -1,4 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { currentOrganizationId } from '@/lib/organization-context'
+
+// MBM-384: carts are kept per organization
+const cartKey = (businessId: string) => (currentOrganizationId() ?? '') + '|' + businessId
 
 // In-memory cart storage (keyed by businessId)
 // In production, this should be Redis or a database
@@ -10,9 +14,9 @@ const cartStore = new Map<string, {
 // Cleanup old carts (older than 1 hour)
 setInterval(() => {
   const oneHourAgo = Date.now() - (60 * 60 * 1000)
-  for (const [businessId, data] of cartStore.entries()) {
+  for (const [key, data] of cartStore.entries()) {
     if (data.timestamp < oneHourAgo) {
-      cartStore.delete(businessId)
+      cartStore.delete(key)
     }
   }
 }, 5 * 60 * 1000) // Cleanup every 5 minutes
@@ -30,7 +34,7 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    const cartData = cartStore.get(businessId)
+    const cartData = cartStore.get(cartKey(businessId))
 
     if (!cartData) {
       return NextResponse.json({
@@ -75,7 +79,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Store cart
-    cartStore.set(businessId, {
+    cartStore.set(cartKey(businessId), {
       cart,
       timestamp: Date.now()
     })

@@ -1,4 +1,5 @@
 import { RuckusR710ApiService, R710DeviceConfig } from '@/services/ruckus-r710-api';
+import { currentOrganizationId } from '@/lib/organization-context';
 
 /**
  * R710 Session Manager
@@ -187,8 +188,9 @@ export class R710SessionManager {
    */
 
   private getDeviceKey(ipAddress: string): string {
-    // Key by IP only - credentials are globally unique per IP in device registry
-    return `r710:${ipAddress}`;
+    // Key by IP - credentials are unique per IP in an organization's device
+    // registry; MBM-384: two organizations may use the same (LAN) address
+    return `r710:${currentOrganizationId() ?? ''}:${ipAddress}`;
   }
 
   private startCleanupInterval(): void {
