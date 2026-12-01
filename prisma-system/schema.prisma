@@ -1,0 +1,172 @@
+// MBM-384: the SYSTEM database — what spans organizations. Each organization's
+// own data lives in its own database built from prisma/schema.prisma.
+//
+// Run Prisma for this schema only through the wrapper, which works out the
+// database address (SYSTEM_DATABASE_URL, or DATABASE_URL's server with
+// "_system" added to the database name):
+//   node scripts/system-db.js generate
+//   node scripts/system-db.js migrate dev --name <name>      (never db push)
+//   node scripts/system-db.js migrate deploy
+//
+// Naming: models PascalCase, columns camelCase, tables snake_case.
+// Status / type columns are plain strings checked in code (no Postgres enums).
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/system-client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("SYSTEM_DATABASE_URL")
+}
+
+/// One organization = one database of its own on the same PostgreSQL server
+model Organizations {
+  id             String                 @id @default(uuid())
+  /// Short code, lower case (e.g. "hxi"); used in database and folder names
+  slug           String                 @unique
+  name           String
+  /// The organization's database on this server
+  databaseName   String                 @unique
+  isActive       Boolean                @default(true)
+  /// The organization today's data became (HXI). While it is the only
+  /// organization, devices not yet enrolled are treated as belonging to it.
+  isDefault      Boolean                @default(false)
+  createdBy      String?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  users          UserDirectory[]
+  devices        Devices[]
+  enrolmentCodes DeviceEnrolmentCodes[]
+  licenses       OrganizationLicenses[]
+
+  @@map("organizations")
+}
+
+/// The overall system administrator(s). Not users of any organization.
+model SystemAdmins {
+  id                    String    @id @default(uuid())
+  email                 String    @unique
+  name                  String
+  passwordHash          String
+  isActive              Boolean   @default(true)
+  passwordResetRequired Boolean   @default(false)
+  lastLoginAt           DateTime?
+  createdBy             String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@map("system_admins")
+}
+
+/// Sign-in directory: which organization an email belongs to. An email is
+/// unique across the whole system, so a user is in exactly one organization.
+/// The password itself stays in the organization's own users table.
+model UserDirectory {
+  id             String        @id @default(uuid())
+  email          String        @unique
+  organizationId String
+  /// Users.id inside the organization's database
+  userId         String
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  organization   Organizations @relation(fields: [organizationId], references: [id])
+
+  @@unique([organizationId, userId])
+  @@index([organizationId])
+  @@map("user_directory")
+}
+
+/// An enrolled device: POS till, R710 agent, workstation agent (scale /
+/// printer relay), print worker, customer display. It sends its key on every
+/// call (X-MBM-Device); the key maps to exactly one organization.
+model Devices {
+  id             String        @id @default(uuid())
+  organizationId String
+  /// POS_TILL | R710_AGENT | WORKSTATION_AGENT | PRINT_WORKER | CUSTOMER_DISPLAY | SCALE
+  deviceType     String
+  name           String
+  /// First characters of the key, for lookup; the key itself is never stored
+  keyPrefix      String        @unique
+  /// SHA-256 of the full key (keys are long random values)
+  keyHash        String
+  /// The device's own record inside the organization's database, if it has one
+  orgDeviceId    String?
+  enrolledBy     String?
+  enrolledAt     DateTime      @default(now())
+  lastSeenAt     DateTime?
+  revokedAt      DateTime?
+  revokedBy      String?
+  organization   Organizations @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+  @@map("devices")
+}
+
+/// One-time code an admin creates so a device can enrol into their organization
+model DeviceEnrolmentCodes {
+  id             String        @id @default(uuid())
+  organizationId String
+  deviceType     String
+  codePrefix     String        @unique
+  codeHash       String
+  expiresAt      DateTime
+  usedAt         DateTime?
+  usedByDeviceId String?
+  createdBy      String
+  createdAt      DateTime      @default(now())
+  organization   Organizations @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+  @@map("device_enrolment_codes")
+}
+
+/// A module licensed to an organization. The module catalog itself lives in
+/// code (src/lib/licensing/modules.ts); moduleKey is one of its keys.
+model OrganizationLicenses {
+  id             String        @id @default(uuid())
+  organizationId String
+  moduleKey      String
+  /// ACTIVE | TRIAL | SUSPENDED
+  status         String        @default("ACTIVE")
+  startsAt       DateTime      @default(now())
+  /// Empty = perpetual. After it passes: 14 days' grace with a warning, then off.
+  expiresAt      DateTime?
+  notes          String?
+  issuedBy       String
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  organization   Organizations @relation(fields: [organizationId], references: [id])
+
+  @@unique([organizationId, moduleKey])
+  @@map("organization_licenses")
+}
+
+/// Append-only audit trail: backups, restores, organization and business
+/// registration, licence changes, admin accounts, device enrolment. The
+/// database refuses UPDATE, DELETE and TRUNCATE on this table (trigger in the
+/// migration), so nobody — including the admin who acted — can change it.
+/// organizationId is a plain value (no foreign key) so the trail never
+/// depends on an organization row.
+model SystemAuditLog {
+  id             String   @id @default(uuid())
+  occurredAt     DateTime @default(now())
+  /// SYSTEM_ADMIN | LOCAL_ADMIN | USER | DEVICE | SYSTEM
+  actorType      String
+  actorId        String?
+  actorEmail     String?
+  organizationId String?
+  /// BACKUP | RESTORE | ORGANIZATION_CREATE | BUSINESS_CREATE | BUSINESS_DEACTIVATE | BUSINESS_REACTIVATE |
+  /// LICENSE_CHANGE | LOCAL_ADMIN_CREATE | LOCAL_ADMIN_PASSWORD_RESET | DEVICE_ENROL | DEVICE_REVOKE | …
+  action         String
+  targetType     String?
+  targetId       String?
+  /// SUCCESS | FAILURE
+  outcome        String
+  details        Json?
+
+  @@index([organizationId, occurredAt])
+  @@index([action, occurredAt])
+  @@map("system_audit_log")
+}
