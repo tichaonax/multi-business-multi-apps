@@ -16,6 +16,10 @@ import { randomUUID } from 'crypto'
 import type { Server as SocketIOServer, Socket } from 'socket.io'
 import bcrypt from 'bcryptjs'
 import { prisma } from '@/lib/prisma'
+import { findInOrganizations, withinOrganization } from '@/lib/agent-organization'
+
+/** MBM-384: the organization an agent socket belongs to (set on connect) */
+const orgOf = (socket: Socket) => (socket.data as any)?.r710OrganizationId as string | null | undefined
 
 const JOB_TIMEOUT_MS = 20_000
 
@@ -97,31 +101,36 @@ class R710AgentHub {
       // scan active (non-revoked) agents and compare. Fine at this scale
       // (one row per paired remote workstation); revisit if that ever grows
       // large enough to matter.
-      const candidates = await prisma.r710RemoteAgents.findMany({
-        where: { revokedAt: null },
-        select: { id: true, deviceRegistryId: true, agentTokenHash: true },
-      })
-
-      let matched: { id: string; deviceRegistryId: string } | null = null
-      for (const candidate of candidates) {
-        if (await bcrypt.compare(agentToken, candidate.agentTokenHash)) {
-          matched = { id: candidate.id, deviceRegistryId: candidate.deviceRegistryId }
-          break
+      // MBM-384: the token lives in one organization's database; look in each
+      // (only organizations licensed for R710)
+      const result = await findInOrganizations(async () => {
+        const candidates = await prisma.r710RemoteAgents.findMany({
+          where: { revokedAt: null },
+          select: { id: true, deviceRegistryId: true, agentTokenHash: true },
+        })
+        for (const candidate of candidates) {
+          if (await bcrypt.compare(agentToken, candidate.agentTokenHash)) {
+            return { id: candidate.id, deviceRegistryId: candidate.deviceRegistryId }
+          }
         }
-      }
+        return null
+      }, { module: 'wifiR710' })
+      const matched = result.found
 
       if (!matched) {
-        ack?.({ success: false, error: 'Invalid or revoked agent token' })
+        ack?.({ success: false, error: 'unlicensed' in result && result.unlicensed ? "R710 isn't licensed for this agent's organization" : 'Invalid or revoked agent token' })
         socket.disconnect(true)
         return
       }
+      const organizationId = result.organizationId
+      ;(socket.data as any).r710OrganizationId = organizationId
 
       ;(socket.data as any).r710AgentId = matched.id
       ;(socket.data as any).r710DeviceRegistryId = matched.deviceRegistryId
       socket.join(`r710-device:${matched.deviceRegistryId}`)
       this.connectedAgents.set(matched.deviceRegistryId, { agentId: matched.id, socketId: socket.id })
 
-      await prisma.r710RemoteAgents.update({
+      await withinOrganization(organizationId, () => prisma.r710RemoteAgents.update({
         where: { id: matched.id },
         data: {
           connectionStatus: 'ONLINE',
@@ -132,7 +141,7 @@ class R710AgentHub {
           autoStartEnabled: data.autoStartEnabled ?? undefined,
           lastError: null,
         },
-      })
+      }))
 
       ack?.({ success: true })
       console.log(`[R710AgentHub] Agent ${matched.id} connected for device ${matched.deviceRegistryId}`)
@@ -149,10 +158,10 @@ class R710AgentHub {
   private async handleStatusUpdate(socket: Socket, data: { autoStartEnabled?: boolean }): Promise<void> {
     const agentId = (socket.data as any)?.r710AgentId as string | undefined
     if (!agentId || data.autoStartEnabled === undefined) return
-    await prisma.r710RemoteAgents.update({
+    await withinOrganization(orgOf(socket), () => prisma.r710RemoteAgents.update({
       where: { id: agentId },
       data: { autoStartEnabled: data.autoStartEnabled },
-    }).catch(() => {})
+    })).catch(() => {})
   }
 
   // Agent-initiated, called right after connecting and then periodically
@@ -171,10 +180,10 @@ class R710AgentHub {
       ack?.({ success: false, error: 'Not connected' })
       return
     }
-    const device = await prisma.r710DeviceRegistry.findUnique({
+    const device = await withinOrganization(orgOf(socket), () => prisma.r710DeviceRegistry.findUnique({
       where: { id: deviceRegistryId },
       select: { ipAddress: true },
-    })
+    }))
     ack?.({ success: true, deviceIpAddress: device?.ipAddress })
   }
 
@@ -208,10 +217,10 @@ class R710AgentHub {
       }
     }
 
-    await prisma.r710RemoteAgents.update({
+    await withinOrganization(orgOf(socket), () => prisma.r710RemoteAgents.update({
       where: { id: agentId },
       data: { connectionStatus: 'OFFLINE' },
-    }).catch(() => {})
+    })).catch(() => {})
 
     console.log(`[R710AgentHub] Agent ${agentId} disconnected`)
   }

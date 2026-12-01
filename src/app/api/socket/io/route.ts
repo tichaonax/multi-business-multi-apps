@@ -6,7 +6,9 @@
  */
 
 import { NextResponse } from 'next/server'
-import { getSocketServer, isSocketServerInitialized } from '@/lib/customer-display/socket-server'
+import { getSocketServer, isSocketServerInitialized, roomFor, emitToRoom } from '@/lib/customer-display/socket-server'
+import { currentOrganizationId } from '@/lib/organization-context'
+import { fallbackOrganization } from '@/lib/organizations'
 
 export const dynamic = 'force-dynamic'
 
@@ -31,13 +33,15 @@ export async function GET() {
     }
 
     // Get server statistics
-    const sockets = await io.fetchSockets()
+    // MBM-384: only the caller's organization's connections and rooms
+    const prefix = roomFor(currentOrganizationId() ?? fallbackOrganization()?.id ?? null, '')
+    const sockets = (await io.fetchSockets()).filter(sk => !prefix || [...sk.rooms].some(r => r.startsWith(prefix)))
     const rooms = new Set<string>()
 
     sockets.forEach(socket => {
       socket.rooms.forEach(room => {
-        if (room !== socket.id) { // Exclude default room (socket's own ID)
-          rooms.add(room)
+        if (room !== socket.id && room.startsWith(prefix)) { // Exclude default room (socket's own ID)
+          rooms.add(room.slice(prefix.length))
         }
       })
     })
@@ -94,7 +98,7 @@ export async function POST(request: Request) {
     }
 
     // Broadcast to room
-    io.to(room).emit(event, data)
+    emitToRoom(room, event, data) // MBM-384: within the caller's organization
 
     return NextResponse.json({
       success: true,

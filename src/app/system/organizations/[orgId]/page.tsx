@@ -231,10 +231,15 @@ function Devices({ base, report, active }: { base: string; report: Report; activ
   const create = async () => {
     try { setNewCode(await call(`${base}/enrolment-codes`, 'POST', { deviceType, hours: 24 })); load() } catch (err: any) { report(false, err.message) }
   }
+  // Phase 6: its key stops working within a minute; the device has to enrol again
+  const revoke = async (d: any) => {
+    if (!confirm(`Revoke ${d.name}? It stops working within a minute and has to be enrolled again with a new code.`)) return
+    try { await call(`${base}/devices/${d.id}`, 'PATCH', { revoked: true }); report(true, `${d.name} revoked`); load() } catch (err: any) { report(false, err.message) }
+  }
   if (!data) return <p className="text-secondary">Loading…</p>
   return (
     <div className="space-y-4">
-      <p className="text-sm text-secondary">A device (till, R710 agent, print worker…) enrols into this organization once with a one-time code. Enrolling on the device arrives with the device updates.</p>
+      <p className="text-sm text-secondary">A POS till enrols into this organization once with a one-time code (POS app → servers → edit → enrolment code). Needed once there are two or more organizations: the till then signs in, scans cards and shows the customer display for this organization. R710 and workstation agents need no code — their pairing already belongs to this organization.</p>
       {active && (
         <div className="card p-4 flex flex-wrap items-end gap-3">
           <label className="text-sm text-secondary">Device type
@@ -256,11 +261,12 @@ function Devices({ base, report, active }: { base: string; report: Report; activ
       <h3 className="font-semibold text-primary">Enrolled devices</h3>
       {data.devices.length === 0 ? <p className="text-sm text-secondary">None yet.</p> : (
         <table className="w-full text-sm">
-          <thead><tr className="text-left text-secondary"><th className="py-2">Name</th><th>Type</th><th>Enrolled</th><th>Last seen</th><th>Status</th></tr></thead>
+          <thead><tr className="text-left text-secondary"><th className="py-2">Name</th><th>Type</th><th>Enrolled</th><th>Last seen</th><th>Status</th><th></th></tr></thead>
           <tbody>{data.devices.map(d => (
             <tr key={d.id} className="border-t border-gray-200 dark:border-gray-700">
               <td className="py-2 text-primary">{d.name}</td><td className="text-secondary">{d.deviceType}</td><td className="text-secondary">{when(d.enrolledAt)}</td>
-              <td className="text-secondary">{when(d.lastSeenAt)}</td><td className="text-secondary">{d.revokedAt ? 'Revoked' : 'Active'}</td>
+              <td className="text-secondary">{when(d.lastSeenAt)}</td><td className="text-secondary">{d.revokedAt ? `Revoked ${when(d.revokedAt)}` : 'Active'}</td>
+              <td>{!d.revokedAt && <button onClick={() => revoke(d)} className="text-sm text-red-600 underline">Revoke</button>}</td>
             </tr>))}</tbody>
         </table>
       )}

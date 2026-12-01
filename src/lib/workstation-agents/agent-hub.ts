@@ -23,6 +23,10 @@ import bcrypt from 'bcryptjs'
 import { prisma } from '@/lib/prisma'
 import { emitToRoom } from '@/lib/customer-display/socket-server'
 import { getAgentRelayedPrinters, getQzPrinterName } from './printer-status'
+import { findInOrganizations, withinOrganization } from '@/lib/agent-organization'
+
+/** MBM-384: the organization an agent socket belongs to (set on connect) */
+const orgOf = (socket: Socket) => (socket.data as any)?.workstationOrganizationId as string | null | undefined
 
 const JOB_TIMEOUT_MS = 20_000
 
@@ -120,18 +124,18 @@ class WorkstationAgentHub {
 
       // Same bcrypt-scan approach as R710AgentHub — tokens are hashed at
       // rest, so lookup is by comparison, not by value. Fine at this scale.
-      const candidates = await prisma.workstationAgents.findMany({
-        where: { revokedAt: null },
-        select: { id: true, agentTokenHash: true },
-      })
-
-      let matched: { id: string } | null = null
-      for (const candidate of candidates) {
-        if (await bcrypt.compare(agentToken, candidate.agentTokenHash)) {
-          matched = { id: candidate.id }
-          break
+      // MBM-384: the token lives in one organization's database; look in each
+      const result = await findInOrganizations(async () => {
+        const candidates = await prisma.workstationAgents.findMany({
+          where: { revokedAt: null },
+          select: { id: true, agentTokenHash: true },
+        })
+        for (const candidate of candidates) {
+          if (await bcrypt.compare(agentToken, candidate.agentTokenHash)) return { id: candidate.id }
         }
-      }
+        return null
+      })
+      const matched = result.found
 
       if (!matched) {
         ack?.({ success: false, error: 'Invalid or revoked agent token' })
@@ -140,10 +144,12 @@ class WorkstationAgentHub {
       }
 
       ;(socket.data as any).workstationAgentId = matched.id
+      const organizationId = result.organizationId
+      ;(socket.data as any).workstationOrganizationId = organizationId
       socket.join(`workstation-agent:${matched.id}`)
       this.connectedAgents.set(matched.id, { socketId: socket.id })
 
-      await prisma.workstationAgents.update({
+      await withinOrganization(organizationId, () => prisma.workstationAgents.update({
         where: { id: matched.id },
         data: {
           connectionStatus: 'ONLINE',
@@ -158,7 +164,7 @@ class WorkstationAgentHub {
           hostname: data.hostLabel ?? undefined,
           lastError: null,
         },
-      })
+      }))
 
       // MBM-279 follow-up (RETIRED as of the "declare your own printer per
       // business" redesign): this used to auto-move a printer between
@@ -200,16 +206,18 @@ class WorkstationAgentHub {
       return
     }
 
-    const [agent, printers, scaleConfig] = await Promise.all([
-      prisma.workstationAgents.findUnique({ where: { id: workstationAgentId }, select: { businessId: true, businesses: { select: { name: true } } } }),
-      getAgentRelayedPrinters(workstationAgentId),
-      prisma.scaleDeviceConfigs.findFirst({ where: { workstationAgentId, isActive: true }, select: { comPort: true, baudRate: true } }),
-    ])
-
-    // Separate print path from the AGENT-relay `printers` list above — see
-    // printer-status.ts's getQzPrinterName() comment. Purely informational
-    // for the tray; never used to route an actual AGENT print job.
-    const qzPrinterName = agent ? await getQzPrinterName(agent.businessId, workstationAgentId) : undefined
+    const { agent, printers, scaleConfig, qzPrinterName } = await withinOrganization(orgOf(socket), async () => {
+      const [agent, printers, scaleConfig] = await Promise.all([
+        prisma.workstationAgents.findUnique({ where: { id: workstationAgentId }, select: { businessId: true, businesses: { select: { name: true } } } }),
+        getAgentRelayedPrinters(workstationAgentId),
+        prisma.scaleDeviceConfigs.findFirst({ where: { workstationAgentId, isActive: true }, select: { comPort: true, baudRate: true } }),
+      ])
+      // Separate print path from the AGENT-relay `printers` list above — see
+      // printer-status.ts's getQzPrinterName() comment. Purely informational
+      // for the tray; never used to route an actual AGENT print job.
+      const qzPrinterName = agent ? await getQzPrinterName(agent.businessId, workstationAgentId) : undefined
+      return { agent, printers, scaleConfig, qzPrinterName }
+    })
 
     ack?.({
       success: true,
@@ -231,10 +239,10 @@ class WorkstationAgentHub {
   private async handleStatusUpdate(socket: Socket, data: { autoStartEnabled?: boolean }): Promise<void> {
     const workstationAgentId = (socket.data as any)?.workstationAgentId as string | undefined
     if (!workstationAgentId || data.autoStartEnabled === undefined) return
-    await prisma.workstationAgents.update({
+    await withinOrganization(orgOf(socket), () => prisma.workstationAgents.update({
       where: { id: workstationAgentId },
       data: { autoStartEnabled: data.autoStartEnabled },
-    }).catch(() => {})
+    })).catch(() => {})
   }
 
   private handleAgentResult(data: { jobId: string; success: boolean; data?: unknown; error?: string }): void {
@@ -249,13 +257,13 @@ class WorkstationAgentHub {
   private handleScaleWeight(socket: Socket, data: unknown): void {
     const workstationAgentId = (socket.data as any)?.workstationAgentId as string | undefined
     if (!workstationAgentId) return
-    emitToRoom(scaleRoom(workstationAgentId), 'scale:weight', data)
+    withinOrganization(orgOf(socket), () => emitToRoom(scaleRoom(workstationAgentId), 'scale:weight', data))
   }
 
   private handleScaleStatus(socket: Socket, data: unknown): void {
     const workstationAgentId = (socket.data as any)?.workstationAgentId as string | undefined
     if (!workstationAgentId) return
-    emitToRoom(scaleRoom(workstationAgentId), 'scale:status', data)
+    withinOrganization(orgOf(socket), () => emitToRoom(scaleRoom(workstationAgentId), 'scale:status', data))
   }
 
   private async handleDisconnect(socket: Socket): Promise<void> {
@@ -278,12 +286,12 @@ class WorkstationAgentHub {
 
     // Let subscribed browsers know the scale went away with the agent,
     // rather than leaving the UI showing a stale "connected" reading.
-    emitToRoom(scaleRoom(workstationAgentId), 'scale:status', { status: 'disconnected', comPort: null })
+    withinOrganization(orgOf(socket), () => emitToRoom(scaleRoom(workstationAgentId), 'scale:status', { status: 'disconnected', comPort: null }))
 
-    await prisma.workstationAgents.update({
+    await withinOrganization(orgOf(socket), () => prisma.workstationAgents.update({
       where: { id: workstationAgentId },
       data: { connectionStatus: 'OFFLINE' },
-    }).catch(() => {})
+    })).catch(() => {})
 
     console.log(`[WorkstationAgentHub] Agent ${workstationAgentId} disconnected`)
   }

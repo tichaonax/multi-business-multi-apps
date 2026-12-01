@@ -11,13 +11,14 @@ import type { IncomingMessage } from 'http'
 import { getToken } from 'next-auth/jwt'
 import { organizationMode, findOrganization, fallbackOrganization, listOrganizations } from './organizations'
 import { isOrganizationFilePath, findStoredFile } from './org-files'
+import { deviceFromKey, DEVICE_HEADER } from './system/devices'
 import { licenceStatesFor } from './licensing/licence-cache'
 import { missingModuleForPath, MODULES } from './licensing/modules'
 
 export const SESSION_COOKIE = 'multi-business.session-token'
 
 /** Reachable with no organization once there are several (sign-in, health, app updates) */
-const PUBLIC_API = ['/api/auth/', '/api/health', '/api/version', '/api/public/electron/', '/api/public/build-version', '/api/public/root-ca']
+const PUBLIC_API = ['/api/auth/', '/api/health', '/api/version', '/api/public/electron/', '/api/public/build-version', '/api/public/root-ca', '/api/devices/enrol']
 /** Where a system administrator may go */
 const SYSTEM_AREA = ['/system', '/api/system', '/api/auth/', '/auth/']
 
@@ -94,9 +95,24 @@ export async function decideRequest(req: IncomingMessage, path: string): Promise
     return refuse(403, 'Only the system administrator can open this', token ? '/' : '/auth/signin')
   }
 
-  const organizationId: string | null = token?.organizationId ?? null
+  let organizationId: string | null = token?.organizationId ?? null
   const mode = organizationMode()
   if (mode === 'legacy') return { action: 'continue', organizationId }
+
+  // Phase 6: an enrolled device (POS till, customer display…) gives the
+  // organization when nobody is signed in — the sign-in page, card sign-in.
+  // A signed-in session decides for itself.
+  const deviceKey = req.headers[DEVICE_HEADER]
+  if (!organizationId && typeof deviceKey === 'string' && deviceKey && path !== '/api/devices/enrol') {
+    const device = await deviceFromKey(deviceKey)
+    if (!device) {
+      return { action: 'reply', status: 401, json: {
+        error: 'This device is not recognised: its enrolment was revoked, or it was enrolled on another server. Enrol it again.',
+        code: 'DEVICE_NOT_RECOGNISED',
+      } }
+    }
+    organizationId = device.organizationId
+  }
 
   if (mode === 'multi') {
     // Several organizations: the session's organization must exist and be on
@@ -127,4 +143,23 @@ export async function decideRequest(req: IncomingMessage, path: string): Promise
     }
   }
   return { action: 'continue', organizationId }
+}
+
+/**
+ * Phase 6, Socket.io: the organization of a live-update connection — the
+ * session cookie, else the device key, else the only organization. Null with
+ * no organizations, for the system administrator, or when unknown (such a
+ * connection's rooms are kept apart from every organization's).
+ */
+export async function organizationForConnection(req: IncomingMessage): Promise<string | null> {
+  if (organizationMode() === 'legacy') return null
+  const token = await readToken(req)
+  if (token?.kind === 'SYSTEM_ADMIN') return null
+  if (token?.organizationId) return token.organizationId
+  const key = req.headers[DEVICE_HEADER]
+  if (typeof key === 'string' && key) {
+    const device = await deviceFromKey(key)
+    return device ? device.organizationId : null
+  }
+  return fallbackOrganization()?.id ?? null
 }

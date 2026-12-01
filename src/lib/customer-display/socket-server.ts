@@ -8,6 +8,26 @@
 import { Server as SocketIOServer } from 'socket.io'
 import { Server as HTTPServer } from 'http'
 import { prisma } from '@/lib/prisma'
+import { currentOrganizationId, runForOrganization } from '@/lib/organization-context'
+import { organizationMode, fallbackOrganization } from '@/lib/organizations'
+import { organizationForConnection } from '@/lib/request-organization'
+
+/**
+ * MBM-384 phase 6: rooms belong to an organization. Each connection takes its
+ * organization when it connects (session cookie, else device key, else the
+ * only organization); every room it joins and every message sent from a
+ * request is prefixed "org:<id>:", so chat, notifications and customer
+ * displays never mix organizations. With no organizations, room names are
+ * unchanged.
+ */
+export function roomFor(organizationId: string | null, room: string): string {
+  if (organizationMode() === 'legacy') return room
+  return `org:${organizationId ?? 'none'}:${room}`
+}
+/** The room, for the organization of the current request / job */
+const here = (room: string) => roomFor(currentOrganizationId() ?? fallbackOrganization()?.id ?? null, room)
+/** Run socket work (database lookups) inside the connection's organization */
+const within = <T>(organizationId: string | null, fn: () => T): T => (organizationId ? runForOrganization(organizationId, fn) : fn())
 
 // Use global to share the instance across Next.js webpack bundles and the custom server ts-node process
 const g = global as typeof globalThis & { __socketio?: SocketIOServer }
@@ -45,16 +65,25 @@ export function initSocketServer(httpServer: HTTPServer): SocketIOServer {
 
   setIo(io)
 
+  // MBM-384: the connection's organization, once, when it connects
+  io.use((socket, next) => {
+    organizationForConnection(socket.request)
+      .then(id => { socket.data.organizationId = id; next() })
+      .catch(() => { socket.data.organizationId = null; next() })
+  })
+
   // Connection handler
   io.on('connection', (socket) => {
     const clientId = socket.id
+    const orgId: string | null = socket.data.organizationId ?? null
+    const R = (room: string) => roomFor(orgId, room)
     console.log(`[Socket.io] Client connected: ${clientId}`)
 
     // Join room event
     socket.on('join-room', (data: RoomJoinData) => {
       try {
         const { room } = data
-        socket.join(room)
+        socket.join(R(room))
         console.log(`[Socket.io] Client ${clientId} joined room: ${room}`)
 
         // Confirm room join
@@ -71,7 +100,7 @@ export function initSocketServer(httpServer: HTTPServer): SocketIOServer {
         const { room, message } = data
 
         // Broadcast to all clients in the room except sender
-        socket.to(room).emit('cart-update', message)
+        socket.to(R(room)).emit('cart-update', message)
 
         console.log(`[Socket.io] Cart update broadcast to room: ${room}`)
       } catch (error) {
@@ -82,7 +111,7 @@ export function initSocketServer(httpServer: HTTPServer): SocketIOServer {
 
     // Join global chat room
     socket.on('join-chat-room', () => {
-      socket.join('chat:general')
+      socket.join(R('chat:general'))
       console.log(`[Socket.io] Client ${clientId} joined chat:general`)
     })
 
@@ -90,7 +119,7 @@ export function initSocketServer(httpServer: HTTPServer): SocketIOServer {
     // workstation's session (session:force-logout) without touching the others
     socket.on('join-session-room', (data: { sessionId: string }) => {
       if (typeof data?.sessionId === 'string' && data.sessionId.length < 200) {
-        socket.join(`session:${data.sessionId}`)
+        socket.join(R(`session:${data.sessionId}`))
       }
     })
 
@@ -98,10 +127,10 @@ export function initSocketServer(httpServer: HTTPServer): SocketIOServer {
     socket.on('join-notification-room', (data: { userId: string }) => {
       try {
         const room = `user:${data.userId}`
-        socket.join(room)
+        socket.join(R(room))
         ;(socket as any).__userId = data.userId
         // Broadcast presence change to chat room
-        io.to('chat:general').emit('user:online', { userId: data.userId })
+        io.to(R('chat:general')).emit('user:online', { userId: data.userId })
         console.log(`[Socket.io] Client ${clientId} joined notification room: ${room}`)
         socket.emit('notification-room-joined', { room })
       } catch (error) {
@@ -116,26 +145,26 @@ export function initSocketServer(httpServer: HTTPServer): SocketIOServer {
     // they aren't actually in, even if a client sent a wrong/stale room id.
     socket.on('chat:typing', (data: { roomId: string | null; userId: string; userName: string }) => {
       if (!data.roomId) {
-        socket.to('chat:general').emit('chat:typing', data)
+        socket.to(R('chat:general')).emit('chat:typing', data)
         return
       }
-      prisma.chatParticipants.findMany({ where: { roomId: data.roomId }, select: { userId: true } })
+      within(orgId, () => prisma.chatParticipants.findMany({ where: { roomId: data.roomId! }, select: { userId: true } }))
         .then(rows => {
           for (const row of rows) {
-            if (row.userId && row.userId !== data.userId) io.to(`user:${row.userId}`).emit('chat:typing', data)
+            if (row.userId && row.userId !== data.userId) io.to(R(`user:${row.userId}`)).emit('chat:typing', data)
           }
         })
         .catch(err => console.error('[Socket.io] chat:typing lookup error:', err))
     })
     socket.on('chat:stop-typing', (data: { roomId: string | null; userId: string }) => {
       if (!data.roomId) {
-        socket.to('chat:general').emit('chat:stop-typing', data)
+        socket.to(R('chat:general')).emit('chat:stop-typing', data)
         return
       }
-      prisma.chatParticipants.findMany({ where: { roomId: data.roomId }, select: { userId: true } })
+      within(orgId, () => prisma.chatParticipants.findMany({ where: { roomId: data.roomId! }, select: { userId: true } }))
         .then(rows => {
           for (const row of rows) {
-            if (row.userId && row.userId !== data.userId) io.to(`user:${row.userId}`).emit('chat:stop-typing', data)
+            if (row.userId && row.userId !== data.userId) io.to(R(`user:${row.userId}`)).emit('chat:stop-typing', data)
           }
         })
         .catch(err => console.error('[Socket.io] chat:stop-typing lookup error:', err))
@@ -145,9 +174,10 @@ export function initSocketServer(httpServer: HTTPServer): SocketIOServer {
     socket.on('chat:get-online-users', () => {
       const rooms = io.sockets.adapter.rooms
       const onlineIds: string[] = []
+      const prefix = R('user:') // this organization's users only
       rooms.forEach((_sockets, roomName) => {
-        if (roomName.startsWith('user:')) {
-          onlineIds.push(roomName.slice(5))
+        if (roomName.startsWith(prefix)) {
+          onlineIds.push(roomName.slice(prefix.length))
         }
       })
       socket.emit('chat:online-users', { onlineIds })
@@ -164,10 +194,10 @@ export function initSocketServer(httpServer: HTTPServer): SocketIOServer {
       const userId = (socket as any).__userId as string | undefined
       if (userId) {
         // Only broadcast offline if no other socket is still in the room
-        const room = `user:${userId}`
+        const room = R(`user:${userId}`)
         const roomSockets = io.sockets.adapter.rooms.get(room)
         if (!roomSockets || roomSockets.size === 0) {
-          io.to('chat:general').emit('user:offline', { userId })
+          io.to(R('chat:general')).emit('user:offline', { userId })
         }
       }
     })
@@ -216,7 +246,7 @@ export function setSocketServer(server: SocketIOServer): void {
 export function emitToUser(userId: string, eventName: string, payload: unknown): void {
   const io = getIo()
   if (!io) return
-  io.to(`user:${userId}`).emit(eventName, payload)
+  io.to(here(`user:${userId}`)).emit(eventName, payload)
 }
 
 /**
@@ -225,7 +255,7 @@ export function emitToUser(userId: string, eventName: string, payload: unknown):
 export function emitToRoom(room: string, eventName: string, payload: unknown): void {
   const io = getIo()
   if (!io) return
-  io.to(room).emit(eventName, payload)
+  io.to(here(room)).emit(eventName, payload)
 }
 
 /**
@@ -236,6 +266,6 @@ export function emitToUsers(userIds: string[], eventName: string, payload: unkno
   const io = getIo()
   if (!io) return
   for (const userId of userIds) {
-    io.to(`user:${userId}`).emit(eventName, payload)
+    io.to(here(`user:${userId}`)).emit(eventName, payload)
   }
 }

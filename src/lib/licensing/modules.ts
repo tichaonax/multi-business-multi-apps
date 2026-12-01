@@ -77,7 +77,7 @@ export const PATH_RULES: [string, string][] = [
   // ── core, placed on purpose ──
   ['/admin', 'core'], ['/api/admin', 'core'], ['/business', 'core'], ['/api/business', 'core'], ['/api/businesses', 'core'],
   ['/auth', 'core'], ['/api/auth', 'core'], ['/chat', 'core'], ['/api/chat', 'core'], ['/dashboard', 'core'], ['/api/dashboard', 'core'],
-  ['/profile', 'core'], ['/onboarding', 'core'], ['/unauthorized', 'core'], ['/unlicensed', 'core'], ['/api/organization', 'core'], ['/api/health', 'core'], ['/api/version', 'core'], ['/api/public', 'core'],
+  ['/profile', 'core'], ['/onboarding', 'core'], ['/unauthorized', 'core'], ['/unlicensed', 'core'], ['/api/organization', 'core'], ['/api/devices', 'core'], ['/api/health', 'core'], ['/api/version', 'core'], ['/api/public', 'core'],
   ['/api/images', 'core'], ['/api/notifications', 'core'], ['/api/user', 'core'], ['/api/users', 'core'], ['/api/user-sessions', 'core'],
   ['/api/print', 'core'], ['/api/printing', 'core'], ['/api/printers', 'core'], ['/api/network-printers', 'core'], ['/api/print-worker', 'core'], ['/api/qz', 'core'],
   ['/api/socket', 'core'], ['/api/suppliers', 'core'], ['/api/supplier-categories', 'core'], ['/api/persons', 'core'], ['/api/id-format-templates', 'core'],
