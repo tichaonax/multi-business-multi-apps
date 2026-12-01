@@ -137,6 +137,14 @@
     <label>Support Contact (optional — shown if this server can't be reached later)</label>
     <input type="text" id="fSupport" placeholder="e.g. IT: +263 78 000 0000" />
 
+    <!-- MBM-384: only needed when the server has several organizations -->
+    <label>Enrolment code (optional — only if your administrator gave you one)</label>
+    <input type="text" id="fEnrolCode" placeholder="e.g. ABCD-EFGH-JKMN" autocomplete="off" />
+    <label>Till name (used with the enrolment code)</label>
+    <input type="text" id="fDeviceName" placeholder="e.g. Till 1" />
+    <div id="enrolStatus" class="server-meta hidden"></div>
+    <label id="forgetEnrolRow" class="hidden" style="font-weight:normal;"><input type="checkbox" id="fForgetEnrol" /> Forget this till's enrolment</label>
+
     <div id="testResult"></div>
     <div id="certConfirm" class="cert-confirm hidden">
       <div><b>This server's certificate isn't from a trusted authority.</b></div>
@@ -227,6 +235,7 @@
       row.innerHTML = `
         <div class="server-info">
           <div class="server-name">${escapeHtml(s.label)} (${escapeHtml(s.host || s.url)})</div>
+          ${s.organizationName ? `<div class="server-meta">Organization: ${escapeHtml(s.organizationName)}${s.deviceName ? ` · ${escapeHtml(s.deviceName)}` : ''}</div>` : ''}
           ${s.supportContact ? `<div class="server-meta">Support: ${escapeHtml(s.supportContact)}</div>` : ''}
         </div>
         <div class="row-actions">
@@ -364,6 +373,11 @@
       el('advField').classList.add('open')
     }
     el('fSupport').value = s.supportContact || ''
+    if (s.organizationName) {
+      el('enrolStatus').textContent = `Enrolled in ${s.organizationName}${s.deviceName ? ` as ${s.deviceName}` : ''}. Enter a new code only to enrol again.`
+      el('enrolStatus').classList.remove('hidden')
+      el('forgetEnrolRow').classList.remove('hidden')
+    }
     el('formTitle').textContent = 'Edit Server'
     el('saveBtn').textContent = 'Save Changes'
     el('addForm').classList.add('open')
@@ -382,7 +396,10 @@
   })
 
   function resetAddForm() {
-    ;['fLabel', 'fHost', 'fFullUrl', 'fEmail', 'fPassword', 'fSupport'].forEach((id) => (el(id).value = ''))
+    ;['fLabel', 'fHost', 'fFullUrl', 'fEmail', 'fPassword', 'fSupport', 'fEnrolCode', 'fDeviceName'].forEach((id) => (el(id).value = ''))
+    el('fForgetEnrol').checked = false
+    el('enrolStatus').classList.add('hidden')
+    el('forgetEnrolRow').classList.add('hidden')
     applyLocalhostMode(false)
     el('advField').classList.remove('open')
     el('hostError').classList.add('hidden')
@@ -488,6 +505,10 @@
       url: lastPassedTest.url,
       supportContact: el('fSupport').value.trim(),
       certFingerprint: lastPassedTest.certFingerprint,
+      // MBM-384: the main process exchanges the code for the till's key
+      enrolCode: el('fEnrolCode').value.trim(),
+      deviceName: el('fDeviceName').value.trim(),
+      forgetEnrolment: el('fForgetEnrol').checked,
     }
     const result = editingServerId
       ? await window.pickerAPI.updateServer({ id: editingServerId, ...fields })

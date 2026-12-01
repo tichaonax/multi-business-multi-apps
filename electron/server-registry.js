@@ -98,6 +98,7 @@ function add({ label, host, url, supportContact, certFingerprint }) {
 }
 
 function remove(id) {
+  clearEnrolment(id) // MBM-384: its device key goes too
   const data = load()
   data.servers = data.servers.filter((s) => s.id !== id)
   if (data.lastUsedServerId === id) data.lastUsedServerId = null
@@ -134,9 +135,68 @@ function update(id, { label, host, url, supportContact, certFingerprint }) {
     data.servers = data.servers.filter((s) => s.id !== id)
     data.servers.push(entry)
     if (data.lastUsedServerId === id) data.lastUsedServerId = newId
+    // MBM-384: same server, new address — its device key comes along
+    const keys = store.get('deviceKeys') || {}
+    if (keys[id]) { keys[newId] = keys[id]; delete keys[id]; store.set('deviceKeys', keys) }
   }
   save(data)
   return entry
+}
+
+// ─── MBM-384: device enrolment ──────────────────────────────────────────────
+// A till enrolled into an organization on a server gets a device key, sent
+// as X-MBM-Device on every request to that server (main.js). The key is kept
+// apart from the server entries (which the picker window can read), and
+// encrypted with Windows' own protection (Electron safeStorage) when
+// available. The entry itself only records the organization and till name,
+// for display.
+function encryptKey(key) {
+  try {
+    const { safeStorage } = require('electron')
+    if (safeStorage.isEncryptionAvailable()) return { enc: safeStorage.encryptString(key).toString('base64') }
+  } catch { /* fall through */ }
+  return { plain: key }
+}
+function decryptKey(stored) {
+  if (!stored) return null
+  if (stored.plain) return stored.plain
+  try {
+    const { safeStorage } = require('electron')
+    return safeStorage.decryptString(Buffer.from(stored.enc, 'base64'))
+  } catch { return null }
+}
+
+function setEnrolment(id, { key, organizationName, deviceName }) {
+  const data = load()
+  const entry = data.servers.find((s) => s.id === id)
+  if (!entry) return null
+  const keys = store.get('deviceKeys') || {}
+  keys[id] = encryptKey(key)
+  store.set('deviceKeys', keys)
+  entry.organizationName = organizationName || null
+  entry.deviceName = deviceName || null
+  entry.enrolledAt = new Date().toISOString()
+  save(data)
+  return entry
+}
+
+function clearEnrolment(id) {
+  const keys = store.get('deviceKeys') || {}
+  delete keys[id]
+  store.set('deviceKeys', keys)
+  const data = load()
+  const entry = data.servers.find((s) => s.id === id)
+  if (entry) {
+    entry.organizationName = null
+    entry.deviceName = null
+    entry.enrolledAt = null
+    save(data)
+  }
+}
+
+/** The till's key for this server (main process only), or null */
+function getDeviceKey(id) {
+  return decryptKey((store.get('deviceKeys') || {})[id])
 }
 
 // Device-level "always open on this business" setting — deliberately stored
@@ -281,6 +341,9 @@ function clearPin() {
 }
 
 module.exports = {
+  setEnrolment,
+  clearEnrolment,
+  getDeviceKey,
   deriveServerId,
   list,
   get,

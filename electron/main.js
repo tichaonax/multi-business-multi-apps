@@ -95,6 +95,50 @@ function applyCertificateTrust(session, serverEntry) {
   })
 }
 
+// ─── MBM-384: device enrolment ──────────────────────────────────────────────
+// Once a server has several organizations, a till enrols into one with a
+// one-time code from that server's /system page and gets a device key. The
+// key is sent as X-MBM-Device on every request to that server (pages, API,
+// customer display, live updates), so the sign-in page, card sign-in and the
+// customer display know the organization before anyone signs in.
+
+// Only requests to the server's own address carry the key (never a third party)
+function applyDeviceKey(session, serverEntry) {
+  const key = registry.getDeviceKey(serverEntry.id)
+  if (!key) {
+    session.webRequest.onBeforeSendHeaders(null)
+    return
+  }
+  const host = new URL(serverEntry.url).host
+  session.webRequest.onBeforeSendHeaders((details, callback) => {
+    let sameServer = false
+    try { sameServer = new URL(details.url).host === host } catch { /* not a URL */ }
+    if (sameServer) details.requestHeaders['X-MBM-Device'] = key
+    callback({ requestHeaders: details.requestHeaders })
+  })
+}
+
+// Exchanges the code for a key, through that server's own session (so its
+// pinned certificate applies). Returns { key, organization: { name } }.
+async function enrolTill({ url, certFingerprint, code, name }) {
+  const session = electronSession.fromPartition(partitionNameFor(registry.deriveServerId(url)), { cache: true })
+  applyCertificateTrust(session, { certFingerprint })
+  let res
+  try {
+    res = await session.fetch(`${url}/api/devices/enrol`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, name }),
+      cache: 'no-store',
+    })
+  } catch (err) {
+    throw new Error(`Could not reach the server to enrol: ${err.message}`)
+  }
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok || !body.key) throw new Error(body.error || `Enrolment failed (${res.status})`)
+  return body
+}
+
 // ─── Window lifecycle ────────────────────────────────────────────────────────
 
 function destroyActiveWindows() {
@@ -134,6 +178,7 @@ async function openServer(serverEntry) {
   const partition = partitionNameFor(serverEntry.id)
   const serverSession = electronSession.fromPartition(partition, { cache: true })
   applyCertificateTrust(serverSession, serverEntry)
+  applyDeviceKey(serverSession, serverEntry) // MBM-384
 
   activeServerId = serverEntry.id
   registry.setLastUsed(serverEntry.id)
@@ -147,7 +192,7 @@ async function openServer(serverEntry) {
     y: primary.bounds.y,
     width: primary.bounds.width,
     height: primary.bounds.height,
-    title: `Multi-Business Management Platform v${app.getVersion()}`,
+    title: `Multi-Business Management Platform v${app.getVersion()}${serverEntry.organizationName ? ` — ${serverEntry.organizationName}` : ''}`,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -286,6 +331,14 @@ async function openServer(serverEntry) {
   }
   mainWindow.on('unmaximize', forceMaximize)
   mainWindow.on('restore', forceMaximize)
+
+  // MBM-384: an enrolled till always shows its organization in the title bar
+  if (serverEntry.organizationName) {
+    mainWindow.on('page-title-updated', (event, title) => {
+      event.preventDefault()
+      mainWindow.setTitle(`${title} — ${serverEntry.organizationName}`)
+    })
+  }
 
   let loadFailed = false
   mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
@@ -558,7 +611,18 @@ ipcMain.handle('servers:verifyPin', (_e, pin) => registry.verifyPin(pin))
 
 ipcMain.handle('servers:testConnection', (_e, params) => testConnection(params))
 
-ipcMain.handle('servers:add', (_e, params) => {
+// MBM-384: the optional enrolment on the add / edit form. Runs before the
+// entry is saved, so a refused code leaves everything as it was. The key never
+// reaches the picker window.
+async function enrolIfAsked(params) {
+  const code = String(params.enrolCode || '').trim()
+  if (!code) return null
+  const name = String(params.deviceName || '').trim() || params.label || require('os').hostname()
+  const r = await enrolTill({ url: params.url, certFingerprint: params.certFingerprint, code, name })
+  return { key: r.key, organizationName: r.organization?.name, deviceName: name }
+}
+
+ipcMain.handle('servers:add', async (_e, params) => {
   // Re-verified here, not just trusted from the renderer's own PIN gate —
   // the main process is the actual security boundary, the renderer UI is
   // just where the prompt happens to live.
@@ -569,13 +633,16 @@ ipcMain.handle('servers:add', (_e, params) => {
   if (duplicate) {
     return { ok: false, message: `"${duplicate.label}" is already registered at this address.` }
   }
-  const entry = registry.add({
+  let enrolment = null
+  try { enrolment = await enrolIfAsked(params) } catch (err) { return { ok: false, message: err.message } }
+  let entry = registry.add({
     label: params.label,
     host: params.host,
     url: params.url,
     supportContact: params.supportContact,
     certFingerprint: params.certFingerprint,
   })
+  if (enrolment) entry = registry.setEnrolment(entry.id, enrolment)
   return { ok: true, entry }
 })
 
@@ -590,7 +657,7 @@ ipcMain.handle('servers:remove', (_e, { id, pin }) => {
   return { ok: true }
 })
 
-ipcMain.handle('servers:update', (_e, params) => {
+ipcMain.handle('servers:update', async (_e, params) => {
   if (!registry.verifyPin(params.pin)) {
     return { ok: false, message: 'Incorrect PIN.' }
   }
@@ -598,7 +665,9 @@ ipcMain.handle('servers:update', (_e, params) => {
   if (duplicate) {
     return { ok: false, message: `"${duplicate.label}" is already registered at this address.` }
   }
-  const entry = registry.update(params.id, {
+  let enrolment = null
+  try { enrolment = await enrolIfAsked(params) } catch (err) { return { ok: false, message: err.message } }
+  let entry = registry.update(params.id, {
     label: params.label,
     host: params.host,
     url: params.url,
@@ -606,6 +675,8 @@ ipcMain.handle('servers:update', (_e, params) => {
     certFingerprint: params.certFingerprint,
   })
   if (!entry) return { ok: false, message: 'Server not found.' }
+  if (enrolment) entry = registry.setEnrolment(entry.id, enrolment)
+  else if (params.forgetEnrolment) { registry.clearEnrolment(entry.id); entry = registry.get(entry.id) }
   // The id may have changed (URL edits re-derive it) — keep the "currently
   // connected" marker pointed at the same real server rather than orphaning
   // it under an id that no longer exists in the registry.
