@@ -8,6 +8,7 @@ import { useBusinessPermissionsContext } from '@/contexts/business-permissions-c
 import { useState, useEffect } from 'react';
 import { BusinessSwitcher } from '@/components/business/business-switcher';
 import { BusinessCreationModal } from '@/components/user-management/business-creation-modal';
+import { useBusinessRegistrationClosed } from '@/hooks/use-business-registration-closed' // MBM-384
 import { BusinessDeletionModal } from '@/components/business/business-deletion-modal';
 import BusinessReactivationModal from '@/components/business/business-reactivation-modal';
 import { useToastContext } from '@/components/ui/toast'
@@ -33,6 +34,7 @@ interface BusinessMember {
 
 function BusinessManagePageContent() {
   const { currentBusiness, hasPermission, activeBusinesses, switchBusiness, refreshBusinesses, loading: contextLoading, isSystemAdmin } = useBusinessPermissionsContext();
+  const registrationClosed = useBusinessRegistrationClosed() // MBM-384: the system administrator's job
   const toast = useToastContext()
   const router = useRouter()
   const [showCreateBusiness, setShowCreateBusiness] = useState(false)
@@ -239,7 +241,7 @@ function BusinessManagePageContent() {
               onSwitch={switchBusiness}
               loading={contextLoading}
             />
-            {isSystemAdmin && (
+            {isSystemAdmin && !registrationClosed && (
               <button
                 onClick={() => setShowCreateBusiness(true)}
                 className="btn-secondary text-sm"
@@ -338,7 +340,7 @@ function BusinessManagePageContent() {
                     <li>Cannot modify products, orders, or inventory</li>
                     <li>Data is viewable but read-only</li>
                   </ul>
-                  {isSystemAdmin && (
+                  {isSystemAdmin && !registrationClosed && (
                     <button
                       onClick={() => setShowReactivateBusiness(true)}
                       className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors font-medium"
@@ -378,7 +380,7 @@ function BusinessManagePageContent() {
               </div>
               <div className="ml-4 flex flex-row gap-2 shrink-0">
                 {/* Show reactivation button if business is inactive and user is admin */}
-                {isSystemAdmin && !currentBusiness?.isActive && (
+                {isSystemAdmin && !registrationClosed && !currentBusiness?.isActive && (
                   <button
                     onClick={() => setShowReactivateBusiness(true)}
                     className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors"
@@ -452,7 +454,7 @@ function BusinessManagePageContent() {
                         {editLoading ? 'Loading...' : 'Edit Business'}
                       </button>
                     )}
-                    {isSystemAdmin && hasPermission('canDeleteBusiness') && (
+                    {isSystemAdmin && !registrationClosed && hasPermission('canDeleteBusiness') && (
                       <button
                         onClick={() => setShowDeleteBusiness(true)}
                         className="px-4 py-2 border border-red-300 dark:border-red-700 text-red-600 dark:text-red-400 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"

@@ -1,30 +1,112 @@
 'use client'
 
 /**
- * MBM-384: where the overall system administrator lands after sign-in.
- * server.ts keeps system administrators inside /system and everyone else out.
- * The organizations, businesses, licences and audit screens arrive in phase 3.
+ * MBM-384: organizations — the list, and registering a new one.
  */
-import { useSession, signOut } from 'next-auth/react'
+import { useEffect, useState } from 'react'
+import Link from 'next/link'
 
 export const dynamic = 'force-dynamic'
 
-export default function SystemHome() {
-  const { data } = useSession()
-  const user: any = data?.user
+interface Org {
+  id: string; slug: string; name: string; databaseName: string; isActive: boolean; isDefault: boolean
+  createdAt: string; userCount: number; licenceCount: number
+}
+
+const input = 'w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-800 text-primary'
+
+export default function OrganizationsPage() {
+  const [orgs, setOrgs] = useState<Org[] | null>(null)
+  const [mode, setMode] = useState('')
+  const [error, setError] = useState('')
+  const [showForm, setShowForm] = useState(false)
+  const [form, setForm] = useState({ name: '', slug: '', adminName: '', adminEmail: '', adminUsername: '', adminPassword: '' })
+  const [saving, setSaving] = useState(false)
+  const [result, setResult] = useState<{ ok: boolean; text: string; steps?: string[] } | null>(null)
+
+  const load = () => fetch('/api/system/organizations').then(async r => {
+    const d = await r.json()
+    if (!r.ok) throw new Error(d.error || 'Could not load')
+    setOrgs(d.organizations); setMode(d.mode)
+  }).catch(e => setError(e.message))
+  useEffect(() => { load() }, [])
+
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value })
+  const register = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSaving(true); setResult(null)
+    try {
+      const r = await fetch('/api/system/organizations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) })
+      const d = await r.json()
+      if (!r.ok) throw new Error(d.error || 'Registration failed')
+      setResult({ ok: true, text: `${form.name} is registered. Its first local admin can sign in now.`, steps: d.steps })
+      setForm({ name: '', slug: '', adminName: '', adminEmail: '', adminUsername: '', adminPassword: '' })
+      setShowForm(false)
+      load()
+    } catch (err: any) {
+      setResult({ ok: false, text: err.message })
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
-    <main className="max-w-2xl mx-auto p-6">
-      <h1 className="text-2xl font-semibold text-primary mb-2">System administration</h1>
-      <p className="text-secondary mb-6">
-        Signed in as {user?.name || user?.email || '…'}. Organizations, their businesses, local administrators,
-        licences, device enrolment and the audit trail will be managed here.
-      </p>
-      <button
-        onClick={() => signOut({ callbackUrl: '/auth/signin' })}
-        className="px-4 py-2 rounded bg-gray-700 text-white hover:bg-gray-800"
-      >
-        Sign out
-      </button>
-    </main>
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-semibold text-primary">Organizations</h1>
+        <button onClick={() => setShowForm(s => !s)} className="btn-primary">{showForm ? 'Close' : '+ Register organization'}</button>
+      </div>
+
+      {mode === 'legacy' && (
+        <div className="p-3 rounded border border-amber-300 bg-amber-50 dark:bg-amber-900/20 text-sm text-primary">
+          No organizations yet: MBM runs as one database. Today&apos;s data becomes the default organization (HXI) through the migration; new organizations can be registered after that.
+        </div>
+      )}
+      {mode === 'single' && (
+        <div className="p-3 rounded border border-blue-300 bg-blue-50 dark:bg-blue-900/20 text-sm text-primary">
+          One organization: anything that doesn&apos;t say which organization it belongs to (tills and agents not yet enrolled, background jobs) goes to it.
+          Registering a second organization ends that: from then on, every till, agent and device must be enrolled.
+        </div>
+      )}
+      {error && <div className="text-red-600">{error}</div>}
+      {result && (
+        <div className={`p-3 rounded text-sm ${result.ok ? 'bg-green-50 dark:bg-green-900/20 text-green-800 dark:text-green-300' : 'bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300'}`}>
+          {result.text}
+          {result.steps && <ul className="list-disc ml-5 mt-1">{result.steps.map(s => <li key={s}>{s}</li>)}</ul>}
+        </div>
+      )}
+
+      {showForm && (
+        <form onSubmit={register} className="card p-4 space-y-3">
+          <h2 className="font-semibold text-primary">Register an organization</h2>
+          <p className="text-sm text-secondary">Creates its own database (this takes a few minutes), its umbrella business and its first local admin. Then register its businesses and licence its modules.</p>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <label className="text-sm text-secondary">Name<input className={input} value={form.name} onChange={set('name')} required /></label>
+            <label className="text-sm text-secondary">Short code (lower case, e.g. acme)<input className={input} value={form.slug} onChange={set('slug')} pattern="[a-z][a-z0-9-]{1,30}" required /></label>
+            <label className="text-sm text-secondary">First local admin: name<input className={input} value={form.adminName} onChange={set('adminName')} required /></label>
+            <label className="text-sm text-secondary">Email<input className={input} type="email" value={form.adminEmail} onChange={set('adminEmail')} required /></label>
+            <label className="text-sm text-secondary">Username (optional)<input className={input} value={form.adminUsername} onChange={set('adminUsername')} /></label>
+            <label className="text-sm text-secondary">Temporary password (8+ characters; changed at first sign-in)<input className={input} type="password" autoComplete="new-password" value={form.adminPassword} onChange={set('adminPassword')} minLength={8} required /></label>
+          </div>
+          <button disabled={saving} className="btn-primary">{saving ? 'Registering… (a few minutes)' : 'Register'}</button>
+        </form>
+      )}
+
+      {!orgs ? <p className="text-secondary">Loading…</p> : orgs.length === 0 ? <p className="text-secondary">No organizations yet.</p> : (
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {orgs.map(o => (
+            <Link key={o.id} href={`/system/organizations/${o.id}`} className="card p-4 hover:shadow-md transition-shadow block">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-primary">{o.name}</span>
+                {o.isDefault && <span className="text-xs px-2 py-0.5 rounded bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200">default</span>}
+                {!o.isActive && <span className="text-xs px-2 py-0.5 rounded bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-200">switched off</span>}
+              </div>
+              <p className="text-sm text-secondary mt-1">{o.slug} · {o.databaseName}</p>
+              <p className="text-sm text-secondary">{o.userCount} users · {o.licenceCount} licences</p>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }

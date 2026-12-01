@@ -11,6 +11,7 @@ import { isSystemAdmin } from '@/lib/permission-utils'
 import { formatDateByFormat } from '@/lib/country-codes'
 import { useDateFormat } from '@/contexts/settings-context'
 import { useBusinessPermissionsContext } from '@/contexts/business-permissions-context'
+import { useBusinessRegistrationClosed } from '@/hooks/use-business-registration-closed' // MBM-384
 import { RentAccountSetupForm, defaultRentAccountFormData, validateRentAccountFormData, type RentAccountFormData } from '@/components/rent-account/rent-account-setup-form'
 import { RentAccountSetupModal } from '@/components/rent-account/rent-account-setup-modal'
 import { RentAccountManageModal } from '@/components/rent-account/rent-account-manage-modal'
@@ -40,6 +41,7 @@ export default function AdminBusinessesPage() {
   const searchParams = useSearchParams()
   const { format: globalDateFormat } = useDateFormat()
   const { refreshBusinesses } = useBusinessPermissionsContext()
+  const registrationClosed = useBusinessRegistrationClosed() // MBM-384: the system administrator's job
   const [businesses, setBusinesses] = useState<Business[]>([])
   const [loading, setLoading] = useState(true)
   const [showCreateModal, setShowCreateModal] = useState(false)
@@ -364,14 +366,14 @@ export default function AdminBusinessesPage() {
         { label: 'Admin', href: '/admin' },
         { label: 'Businesses', isActive: true }
       ]}
-      headerActions={
+      headerActions={registrationClosed ? undefined : (
         <button
           onClick={() => setShowCreateModal(true)}
           className="btn-primary"
         >
           Create New Business
         </button>
-      }
+      )}
       maxWidth="6xl"
     >
       {message && (
@@ -433,12 +435,12 @@ export default function AdminBusinessesPage() {
         {businesses.length === 0 && (
           <div className="col-span-full text-center py-12">
             <p className="text-secondary mb-4">No businesses found.</p>
-            <button
+            {!registrationClosed && <button
               onClick={() => setShowCreateModal(true)}
               className="btn-primary"
             >
               Create Your First Business
-            </button>
+            </button>}
           </div>
         )}
       </div>

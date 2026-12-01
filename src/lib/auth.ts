@@ -17,7 +17,7 @@ import { systemDb } from './system-db'
 async function systemAdministratorSignIn(identifier: string, password: string) {
   let admin
   try {
-    admin = await systemDb().systemAdmins.findUnique({ where: { email: identifier } })
+    admin = await systemDb().systemAdmins.findUnique({ where: { email: identifier.trim().toLowerCase() } })
   } catch {
     return undefined
   }

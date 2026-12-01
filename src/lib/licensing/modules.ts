@@ -87,6 +87,7 @@ export const PATH_RULES: [string, string][] = [
   ['/api/business/*/products', 'pos'], ['/api/business/orders', 'pos'], ['/reports/orders', 'pos'], ['/reports/cancellations', 'pos'], ['/api/reports/cancellations', 'pos'],
   ['/admin/invoices', 'pos'], ['/admin/products', 'pos'], ['/api/admin/products', 'pos'],
   // ── system administrator: creating admins and businesses moves to /system (MBM-384 B1) ──
+  ['/system', 'system'], ['/api/system', 'system'],
   ['/api/admin/create-admin', 'system'], ['/api/admin/unseed-clothing', 'system'], ['/api/admin/unseed-contractors', 'system'], ['/api/admin/unseed-contracts', 'system'],
   ['/api/admin/unseed-grocery', 'system'], ['/api/admin/unseed-hardware', 'system'], ['/api/admin/unseed-restaurant', 'system'],
   // ── features found inside the shared areas ──

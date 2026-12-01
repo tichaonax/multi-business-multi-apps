@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { randomBytes, randomUUID } from 'crypto';
 import { getServerUser } from '@/lib/get-server-user'
+import { businessRegistrationClosedResponse } from '@/lib/business-registration' // MBM-384
 
 // Helper: produce a random DOB ensuring age >= 18
 function randomDob(minAge = 18, maxAge = 65) {
@@ -22,6 +23,9 @@ export async function POST(_request: NextRequest) {
     if ((!user || user.role !== 'admin')) {
       return NextResponse.json({ message: 'Admin access required' }, { status: 401 });
     }
+    // MBM-384: inside an organization, only the system administrator registers businesses
+    const closed = businessRegistrationClosedResponse()
+    if (closed) return closed
 
     // Create sample businesses if they don't exist
     // NOTE: map only fields that exist on the Business model to avoid sending unexpected keys to Prisma

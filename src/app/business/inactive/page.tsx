@@ -8,6 +8,7 @@ import Link from 'next/link'
 import { RefreshCw, Building2, AlertCircle, ArrowLeft } from 'lucide-react'
 import BusinessReactivationModal from '@/components/business/business-reactivation-modal'
 import { useBusinessPermissionsContext } from '@/contexts/business-permissions-context'
+import { useBusinessRegistrationClosed } from '@/hooks/use-business-registration-closed' // MBM-384
 
 interface InactiveBusiness {
   id: string
@@ -21,6 +22,7 @@ interface InactiveBusiness {
 
 export default function InactiveBusinessesPage() {
   const { refreshBusinesses } = useBusinessPermissionsContext()
+  const registrationClosed = useBusinessRegistrationClosed() // MBM-384: the system administrator's job
   const [businesses, setBusinesses] = useState<InactiveBusiness[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -151,13 +153,15 @@ export default function InactiveBusinessesPage() {
                 <p>Deactivated: {new Date(business.updatedAt).toLocaleDateString()}</p>
               </div>
 
-              <button
+              {registrationClosed ? (
+                <p className="text-sm text-secondary text-center">Reactivated by the system administrator</p>
+              ) : <button
                 onClick={() => setSelectedBusiness(business)}
                 className="w-full px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors flex items-center justify-center gap-2"
               >
                 <RefreshCw className="w-4 h-4" />
                 Reactivate
-              </button>
+              </button>}
             </div>
           ))}
         </div>

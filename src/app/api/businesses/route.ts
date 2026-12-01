@@ -7,6 +7,7 @@ import { BUSINESS_PERMISSION_PRESETS } from '@/types/permissions';
 import { isSystemAdmin } from '@/lib/permission-utils';
 import { generateAccountNumber } from '@/lib/expense-account-utils';
 import { getServerUser } from '@/lib/get-server-user'
+import { businessRegistrationClosedResponse } from '@/lib/business-registration' // MBM-384
 
 export async function GET() {
   try {
@@ -106,6 +107,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    // MBM-384: inside an organization, only the system administrator registers businesses
+    const closed = businessRegistrationClosedResponse()
+    if (closed) return closed
     const { name, type, description } = await req.json();
 
     if (!name || !type) {

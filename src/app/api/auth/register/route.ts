@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { hash } from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
+import { businessRegistrationClosedResponse } from '@/lib/business-registration' // MBM-384
 import { BUSINESS_PERMISSION_PRESETS } from '@/types/permissions';
 
 import { randomBytes } from 'crypto';
@@ -8,6 +9,11 @@ import { createAuditLog } from '@/lib/audit';
 export async function POST(req: NextRequest) {
   try {
     const { name, email, password, createBusiness, businessName, businessType, businessId } = await req.json();
+    // MBM-384: self sign-up that creates a business is closed inside organizations
+    if (createBusiness) {
+      const closed = businessRegistrationClosedResponse()
+      if (closed) return closed
+    }
     
     // Check if self-registration is allowed
     let registrationSettings = null;

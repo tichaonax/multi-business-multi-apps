@@ -4,6 +4,8 @@ import { hasPermission, isSystemAdmin } from '@/lib/permission-utils'
 
 import { randomBytes } from 'crypto';
 import { getServerUser } from '@/lib/get-server-user'
+import { businessRegistrationClosedResponse } from '@/lib/business-registration' // MBM-384
+import { businessRegistrationClosed } from '@/lib/business-registration'
 export async function GET(req: NextRequest) {
   try {
     const user = await getServerUser()
@@ -33,6 +35,12 @@ export async function GET(req: NextRequest) {
         quotationStartNumber: true,
       }
     })
+
+    // MBM-384: inside an organization the umbrella business is set up by the
+    // system administrator when the organization is registered; never made here
+    if (!umbrellaBusinessData && businessRegistrationClosed()) {
+      return NextResponse.json(null)
+    }
 
     // If no umbrella business exists, create one or use the first business
     if (!umbrellaBusinessData) {
@@ -144,6 +152,9 @@ export async function PUT(req: NextRequest) {
     })
 
     if (!umbrellaBusinessRecord) {
+      // MBM-384: only the system administrator sets it up, inside an organization
+      const closed = businessRegistrationClosedResponse()
+      if (closed) return closed
       // Create umbrella business if it doesn't exist
       const { nanoid } = await import('nanoid')
       const shortName = await (await import('@/lib/business-shortname')).generateUniqueShortName(prisma as any, 'Umbrella Business Settings')

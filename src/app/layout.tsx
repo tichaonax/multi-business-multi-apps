@@ -1,6 +1,9 @@
 import { SessionEndWatcher } from '@/components/auth/session-end-watcher'
 import { UpdateRequiredGate } from '@/components/electron/update-required-gate'
 import type { Metadata, Viewport } from 'next'
+import { cookies } from 'next/headers'
+import { decode } from 'next-auth/jwt'
+import { SESSION_COOKIE } from '@/lib/request-organization'
 import './globals.css'
 
 // Force dynamic rendering for all pages (app uses sessions throughout)
@@ -41,11 +44,25 @@ export const viewport: Viewport = {
   maximumScale: 1,
 }
 
-export default function RootLayout({
+// MBM-384: is a system administrator signed in? (their pages have no business
+// context, so none of the business providers, menus or chat are loaded)
+async function isSystemAdministratorSession(): Promise<boolean> {
+  try {
+    const token = (await cookies()).get(SESSION_COOKIE)?.value
+    if (!token) return false
+    const t: any = await decode({ token, secret: process.env.NEXTAUTH_SECRET! })
+    return t?.kind === 'SYSTEM_ADMIN'
+  } catch {
+    return false
+  }
+}
+
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
+  const systemAdministrator = await isSystemAdministratorSession()
   return (
     <html lang="en-GB" suppressHydrationWarning>
       <head>
@@ -71,6 +88,11 @@ export default function RootLayout({
         />
       </head>
       <body className="page-background">
+        {systemAdministrator ? (
+          <CustomSessionProvider>
+            <main className="min-h-screen w-full">{children}</main>
+          </CustomSessionProvider>
+        ) : (
         <CustomSessionProvider>
           <SettingsProvider>
             <ThemeProvider>
@@ -131,6 +153,7 @@ export default function RootLayout({
             </ThemeProvider>
           </SettingsProvider>
         </CustomSessionProvider>
+        )}
       </body>
     </html>
   )

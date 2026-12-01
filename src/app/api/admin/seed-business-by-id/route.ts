@@ -7,6 +7,7 @@ import { prisma } from '@/lib/prisma'
 
 import { randomBytes } from 'crypto';
 import { getServerUser } from '@/lib/get-server-user'
+import { businessRegistrationClosedResponse } from '@/lib/business-registration' // MBM-384
 async function runScript(scriptPath: string, args: string[] = []) {
   return new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
     const proc = spawn('node', [scriptPath, ...args], { cwd: process.cwd(), env: process.env })
@@ -25,6 +26,9 @@ export async function POST(request: NextRequest) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const isAdmin = currentUser?.role === 'admin' || currentUser?.isAdmin
   if (!isAdmin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  // MBM-384: inside an organization, only the system administrator registers businesses
+  const closed = businessRegistrationClosedResponse()
+  if (closed) return closed
 
   const body = await request.json().catch(() => ({}))
   const businessId = typeof body.businessId === 'string' ? body.businessId : undefined

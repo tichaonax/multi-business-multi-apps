@@ -12,6 +12,7 @@ import { MultiBusinessUserTable } from '@/components/user-management/multi-busin
 import { UserEditModal } from '@/components/user-management/user-edit-modal'
 import { UserDeactivationModal } from '@/components/user-management/user-deactivation-modal'
 import { BusinessCreationModal } from '@/components/user-management/business-creation-modal'
+import { useBusinessRegistrationClosed } from '@/hooks/use-business-registration-closed' // MBM-384
 import { BusinessPermissionModal } from '@/components/user-management/business-permission-modal'
 import { AddEmployeeModal } from '@/components/employees/add-employee-modal'
 import { LinkEmployeeModal } from '@/components/user-management/link-employee-modal'
@@ -57,6 +58,7 @@ export default function AdminUsersPage() {
   const [loading, setLoading] = useState(true)
   const [showCreateWizard, setShowCreateWizard] = useState(false)
   const [showCreateBusiness, setShowCreateBusiness] = useState(false)
+  const registrationClosed = useBusinessRegistrationClosed() // MBM-384: the system administrator's job
   const [editingUser, setEditingUser] = useState<User | null>(null)
   const [deactivatingUser, setDeactivatingUser] = useState<User | null>(null)
   const [managingPermissions, setManagingPermissions] = useState<{ user: User; businessId: string } | null>(null)
@@ -168,12 +170,12 @@ export default function AdminUsersPage() {
         ]}
         headerActions={
           <div className="flex space-x-3">
-            <button
+            {!registrationClosed && <button
               onClick={() => setShowCreateBusiness(true)}
               className="btn-secondary"
             >
               + Add Business
-            </button>
+            </button>}
             <button
               onClick={() => setShowCreateWizard(true)}
               className="btn-primary"

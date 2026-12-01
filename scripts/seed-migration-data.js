@@ -27,6 +27,9 @@ function loadEnvironmentVariables() {
       if (trimmedLine && !trimmedLine.startsWith('#') && trimmedLine.includes('=')) {
         const [key, ...valueParts] = trimmedLine.split('=')
         const value = valueParts.join('=').replace(/^"(.*)"$/, '$1')
+        // MBM-384: a new organization's seed is given ITS database address;
+        // .env.local's (the main database) must never replace it
+        if (process.env.MBM_ORGANIZATION_SEED === '1' && key.trim() in process.env) return
         process.env[key.trim()] = value.trim()
       }
     })
@@ -923,17 +926,22 @@ async function main() {
     // prisma/migrations/20251127140000_seed_complete_clothing_categories/migration.sql
     // This runs automatically with `npx prisma migrate deploy`
 
+    // MBM-384: a new organization's database (registered from /system) gets
+    // its first local admin from the system administrator, never the default
+    // admin@business.local / admin123 account or the test expense accounts
+    const newOrganization = process.env.MBM_ORGANIZATION_SEED === '1'
+
     // Create admin user
-    seedingStats.adminUsers = await createAdminUser()
+    if (!newOrganization) seedingStats.adminUsers = await createAdminUser()
 
     // NOTE: Default business removed - users should create their first business via UI
     // seedingStats.defaultBusinesses = await createDefaultBusiness()
 
     // Grant expense account permissions to admin
-    await grantExpensePermissionsToAdmin()
+    if (!newOrganization) await grantExpensePermissionsToAdmin()
 
     // Seed test expense accounts
-    seedingStats.expenseAccounts = await seedExpenseAccounts()
+    if (!newOrganization) seedingStats.expenseAccounts = await seedExpenseAccounts()
 
     // Seed payroll account
     try {

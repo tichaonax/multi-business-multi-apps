@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { isSystemAdmin} from '@/lib/permission-utils'
 import { getServerUser } from '@/lib/get-server-user'
+import { businessRegistrationClosedResponse } from '@/lib/business-registration'
 
 // Admin PUT/DELETE for /api/admin/businesses/[id]
 interface RouteParams {
@@ -143,6 +144,12 @@ export async function PUT(req: NextRequest, { params }: RouteParams) {
     const existing = await prisma.businesses.findUnique({ where: { id } })
     if (!existing) return NextResponse.json({ error: 'Business not found' }, { status: 404 })
 
+    // MBM-384: switching a business on or off is the system administrator's (from /system)
+    if ('isActive' in updateData && updateData.isActive !== existing.isActive) {
+      const closed = businessRegistrationClosedResponse()
+      if (closed) return closed
+    }
+
     const updated = await prisma.businesses.update({ where: { id }, data: updateData })
 
     // Best-effort audit log
@@ -188,6 +195,9 @@ export async function DELETE(req: NextRequest, { params }: RouteParams) {
     const user = await getServerUser()
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     if (!isSystemAdmin(user)) return NextResponse.json({ error: 'Only system administrators can delete businesses' }, { status: 403 })
+    // MBM-384: deactivating (or deleting) a business is the system administrator's (from /system)
+    const closed = businessRegistrationClosedResponse()
+    if (closed) return closed
 
     const { id } = await params
     if (!id) return NextResponse.json({ error: 'Missing business id' }, { status: 400 })
