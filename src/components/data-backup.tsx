@@ -600,6 +600,8 @@ export function DataBackup({ canRestore = true }: DataBackupProps) {
       // images older than its watermark missing.
       if (response.status === 409) {
         const gate = await response.json().catch(() => null);
+        // MBM-384: a backup from another organization is refused outright
+        if (!gate?.requiresBaseConfirmation) throw new Error(gate?.error || 'Restore refused');
         if (gate?.requiresBaseConfirmation) {
           const baseWhen = gate.incremental?.baseBackupTimestamp
             ? new Date(gate.incremental.baseBackupTimestamp).toLocaleString()

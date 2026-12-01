@@ -34,6 +34,10 @@ export interface BackupMetadata {
   sourceHostname?: string
   sourcePlatform?: string
 
+  // MBM-384: the organization whose data this is (absent = made before
+  // organizations existed, i.e. the default organization's data)
+  organization?: { id: string; slug: string; name: string }
+
   // Backup creation metadata
   timestamp: string
   createdBy?: string
@@ -248,6 +252,8 @@ export async function createCleanBackup(
      * buffer in memory at once. Also skips the checksum/size stringify
      * pass, since the streaming writer computes both from the real output. */
     skipImageBuffers?: boolean
+    /** MBM-384: recorded in the metadata; restore refuses it elsewhere */
+    organization?: { id: string; slug: string; name: string }
   } = {}
 ): Promise<BackupData> {
   const {
@@ -1968,6 +1974,7 @@ export async function createCleanBackup(
     sourceDeviceName: os.hostname(),
     sourceHostname: os.hostname(),
     sourcePlatform: os.platform(),
+    ...(options.organization ? { organization: options.organization } : {}),
     timestamp,
     createdBy,
     backupType,

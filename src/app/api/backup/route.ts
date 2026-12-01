@@ -1,23 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs';
-import path from 'path';
 import { Readable } from 'stream';
 import { createGunzip } from 'zlib';
-
-import { prisma } from '@/lib/prisma';
-import { createCleanBackup, writeCleanBackupStream } from '@/lib/backup-clean';
-import { restoreCleanBackup, validateBackupData, RESTORE_ORDER } from '@/lib/restore-clean';
-import { createProgressId, updateProgress, getProgress, isCancelRequested, throwIfCancelled, clearCancel, OperationCancelledError } from '@/lib/backup-progress';
-import { compressBackup, decompressBackup, isGzipped } from '@/lib/backup-compression';
+import { validateBackupData } from '@/lib/restore-clean';
+import { getProgress } from '@/lib/backup-progress';
+import { decompressBackup, isGzipped } from '@/lib/backup-compression';
 import { parseJSONStream } from '@/lib/backup-stream-parse';
 import { getServerUser } from '@/lib/get-server-user'
 import { isBusinessOwner } from '@/lib/permission-utils'
-import { createAuditLog } from '@/lib/audit'
+import { startBackupJob, startRestoreJob, restoreRefusal, jobVisibleHere, type BackupActor } from '@/lib/backup-jobs'
+
+/** MBM-384: who runs it, for the audit trails */
+const actorOf = (user: any): BackupActor => ({
+  type: user.role === 'admin' ? 'LOCAL_ADMIN' : 'USER', id: user.id, email: user.email ?? null,
+  name: user.name || user.email || 'Unknown',
+})
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
-
-const BACKUPS_DIR = path.join(process.cwd(), 'backups');
 
 /**
  * GET /api/backup - Start a backup (streamed, memory-safe even with
@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
     const downloadId = searchParams.get('download');
     if (downloadId) {
       const progress = getProgress(downloadId);
-      if (!progress || progress.model !== 'completed' || !progress.filePath) {
+      if (!jobVisibleHere(progress) || progress.model !== 'completed' || !progress.filePath) {
         return NextResponse.json({ error: 'Backup not found or not ready yet' }, { status: 404 });
       }
       const fileBuffer = await fs.promises.readFile(progress.filePath);
@@ -69,7 +69,6 @@ export async function GET(request: NextRequest) {
     const businessId = searchParams.get('businessId') || undefined;
     const includeAuditLogs = searchParams.get('includeAuditLogs') === 'true';
     const auditLogLimit = parseInt(searchParams.get('auditLogLimit') || '1000', 10);
-    const createdBy = user.name || user.email || 'Unknown';
     // Incremental backup (Phase 5, MBM-294 §3.5): `since` is the watermark
     // (the base full backup's own metadata.timestamp, typically), and the
     // base* fields are recorded so restore can confirm the right full
@@ -78,94 +77,10 @@ export async function GET(request: NextRequest) {
     const baseBackupTimestamp = searchParams.get('baseBackupTimestamp') || undefined;
     const baseSourceNodeId = searchParams.get('baseSourceNodeId') || undefined;
 
-    const now = new Date();
-    const timestamp = now.toISOString().replace(/:/g, '-').replace(/\.\d{3}Z$/, '');
-    const type = businessId
-      ? `business-${businessId.substring(0, 8)}`
-      : since
-        ? `${backupType}-incremental`
-        : backupType;
-    const filename = `MultiBusinessSyncService-backup_${type}_${timestamp}.json.gz`;
-
-    await fs.promises.mkdir(BACKUPS_DIR, { recursive: true });
-    const outputPath = path.join(BACKUPS_DIR, filename);
-
-    const progressId = createProgressId();
-    // Total record count isn't known until the backup actually finishes
-    // querying every table, so the progress bar tracks tables completed
-    // instead - RESTORE_ORDER's length is fixed and known upfront.
-    updateProgress(progressId, { model: 'starting', processed: 0, total: 0, totalTables: RESTORE_ORDER.length });
-
-    console.log('[backup] Starting streamed backup:', {
-      progressId, backupType, includeDemoData, includeDeviceData, businessId,
-      includeAuditLogs, auditLogLimit, createdBy, since, filename
-    });
-
-    const runBackup = async () => {
-      try {
-        updateProgress(progressId, { model: 'creating' });
-        const result = await writeCleanBackupStream(
-          prisma,
-          {
-            backupType, includeDemoData, includeDeviceData, businessId,
-            includeAuditLogs, auditLogLimit, createdBy, since,
-            baseBackupTimestamp, baseSourceNodeId
-          },
-          outputPath,
-          (p) => {
-            throwIfCancelled(progressId); // MBM-334: Stop → abandon the backup
-            updateProgress(progressId, {
-              model: p.table,
-              counts: { [p.table]: { processed: p.processed, total: p.total } }
-            });
-          }
-        );
-
-        updateProgress(progressId, {
-          model: 'completed',
-          processed: result.totalRecords,
-          total: result.totalRecords,
-          filePath: result.filePath,
-          filename,
-          sizeBytes: result.sizeBytes
-        });
-
-        console.log('[backup] Streamed backup completed:', {
-          progressId, filename, sizeBytes: result.sizeBytes, totalRecords: result.totalRecords
-        });
-
-        await createAuditLog({
-          userId: user.id,
-          action: 'BACKUP_CREATED',
-          entityType: 'Backup',
-          entityId: progressId,
-          newValues: { filename, totalRecords: result.totalRecords, sizeBytes: result.sizeBytes },
-          metadata: {
-            backupType, includeDemoData, includeDeviceData, businessId,
-            includeAuditLogs, since, createdBy,
-          },
-        }).catch((err) => console.error('[backup] Failed to write audit log:', err));
-      } catch (error: any) {
-        if (error instanceof OperationCancelledError) {
-          // MBM-334: stopped by the user — not an error
-          console.log(`[backup] Backup stopped by user: progressId=${progressId}`);
-          updateProgress(progressId, { model: 'cancelled' });
-        } else {
-          console.error('[backup] Streamed backup failed:', error);
-          updateProgress(progressId, { model: 'error', errors: [error.message || 'Unknown error'] });
-        }
-        // Clean up a partial file rather than leaving a corrupt .json.gz behind.
-        // (retried once: the just-closed stream can still hold the file on Windows)
-        try { await fs.promises.unlink(outputPath); } catch {
-          await new Promise(r => setTimeout(r, 500));
-          try { await fs.promises.unlink(outputPath); } catch { /* ignore */ }
-        }
-      } finally {
-        clearCancel(progressId);
-      }
-    };
-
-    void runBackup();
+    const { progressId } = startBackupJob({
+      backupType, includeDemoData, includeDeviceData, businessId,
+      includeAuditLogs, auditLogLimit, since, baseBackupTimestamp, baseSourceNodeId,
+    }, actorOf(user));
 
     return NextResponse.json({ message: 'Backup started in background', progressId });
   } catch (error: any) {
@@ -275,6 +190,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // MBM-384: only this organization's own backups
+    const refusal = restoreRefusal(backupData, actorOf(user));
+    if (refusal) return NextResponse.json(refusal, { status: 409 });
+
     // Incremental backup (Phase 5, MBM-294 §3.5): restoring it standalone
     // would leave images older than its watermark missing (their blobs were
     // deliberately excluded — see backup-clean.ts) while the fully-included
@@ -297,158 +216,11 @@ export async function POST(request: NextRequest) {
     const url = new URL(request.url);
     const waitFor = url.searchParams.get('wait') === 'true';
 
-    console.log('[restore] Starting restore process...');
-    console.log('[restore] Backup version:', backupData.metadata?.version);
-    console.log('[restore] Backup timestamp:', backupData.metadata?.timestamp);
-    console.log('[restore] Wait mode:', waitFor);
-
-    // Create progress ID for tracking
-    const progressId = createProgressId();
-    console.log('[restore] Progress ID:', progressId);
-
-    // Initialize progress with model counts from backup
-    // Handle both v2.0 (flat) and v3.0 (businessData/deviceData) formats
-    const counts: Record<string, { processed: number; total: number }> = {};
-    let totalRecords = 0;
-
-    // v3.0 format check
-    if (backupData.businessData || backupData.deviceData) {
-      // Count records in businessData
-      if (backupData.businessData) {
-        for (const [key, value] of Object.entries(backupData.businessData)) {
-          if (Array.isArray(value)) {
-            counts[key] = { processed: 0, total: value.length };
-            totalRecords += value.length;
-          }
-        }
-      }
-      // Count records in deviceData
-      if (backupData.deviceData) {
-        for (const [key, value] of Object.entries(backupData.deviceData)) {
-          if (Array.isArray(value)) {
-            counts[key] = { processed: 0, total: value.length };
-            totalRecords += value.length;
-          }
-        }
-      }
-    } else {
-      // v2.0 flat format
-      for (const [key, value] of Object.entries(backupData)) {
-        if (key !== 'metadata' && Array.isArray(value)) {
-          counts[key] = { processed: 0, total: value.length };
-          totalRecords += value.length;
-        }
-      }
-    }
-
-    updateProgress(progressId, {
-      counts,
-      model: 'starting',
-      processed: 0,
-      total: totalRecords
-    });
-
-    // Define restore function
-    const runRestore = async () => {
-      try {
-        console.log(`[restore] Starting restore job: progressId=${progressId}`);
-        updateProgress(progressId, { model: 'restoring' });
-
-        const result = await restoreCleanBackup(prisma, backupData, {
-          shouldStop: () => isCancelRequested(progressId), // MBM-334
-          onProgress: (model, processed, total) => {
-            console.log(`[restore] ${model}: ${processed}/${total}`);
-            // Only update the counts for this specific model
-            // Don't overwrite top-level processed/total
-            updateProgress(progressId, {
-              model,
-              counts: { [model]: { processed, total } }
-            });
-          },
-          onError: (model, recordId, error) => {
-            const errorMsg = `${model}:${recordId} - ${error}`;
-            console.error(`[restore] ERROR: ${errorMsg}`);
-            updateProgress(progressId, {
-              errors: [errorMsg]
-            });
-          }
-        });
-
-        // Update progress with final status
-        updateProgress(progressId, {
-          model: result.success ? 'completed' : 'error',
-          processed: result.processed,  // Actual records processed
-          total: totalRecords,           // Total records from initial calculation
-          skipped: result.skippedRecords,
-          skippedReasons: result.skippedReasons,
-          modelCounts: result.modelCounts
-        });
-
-        console.log('[restore] Restore completed:', {
-          progressId,
-          success: result.success,
-          processed: result.processed,
-          skipped: result.skippedRecords,
-          total: totalRecords,
-          errors: result.errors,
-          skippedReasons: result.skippedReasons
-        });
-
-        await createAuditLog({
-          userId: user.id,
-          action: 'BACKUP_RESTORED',
-          entityType: 'Backup',
-          entityId: progressId,
-          newValues: {
-            recordsProcessed: result.processed,
-            recordsSkipped: result.skippedRecords,
-            errorCount: result.errors,
-            success: result.success,
-          },
-          metadata: {
-            backupVersion: backupData.metadata?.version,
-            backupTimestamp: backupData.metadata?.timestamp,
-            incremental: !!incremental,
-            confirmBaseRestored,
-            modelCounts: result.modelCounts,
-            skippedReasons: result.skippedReasons,
-          },
-        }).catch((err) => console.error('[restore] Failed to write audit log:', err));
-
-        return result;
-      } catch (error: any) {
-        const stopped = error?.message === 'RESTORE_STOPPED_BY_USER'; // MBM-334
-        if (stopped) {
-          console.log(`[restore] Restore stopped by user: progressId=${progressId}`);
-          updateProgress(progressId, { model: 'cancelled' });
-        } else {
-          console.error('[restore] Restore job failed:', error);
-          updateProgress(progressId, {
-            model: 'error',
-            errors: [error.message || 'Unknown error']
-          });
-        }
-        clearCancel(progressId);
-        await createAuditLog({
-          userId: user.id,
-          action: 'BACKUP_RESTORED',
-          entityType: 'Backup',
-          entityId: progressId,
-          newValues: { success: false, error: stopped ? 'Stopped by the user — records restored before the stop were kept' : (error.message || 'Unknown error') },
-          metadata: {
-            backupVersion: backupData.metadata?.version,
-            backupTimestamp: backupData.metadata?.timestamp,
-            incremental: !!incremental,
-            confirmBaseRestored,
-          },
-        }).catch((err) => console.error('[restore] Failed to write audit log:', err));
-        throw error;
-      }
-    };
+    const { progressId, done } = startRestoreJob(backupData, { confirmBaseRestored }, actorOf(user));
 
     if (waitFor) {
       // Synchronous restore - wait for completion
-      const result = await runRestore();
+      const result = await done;
 
       return NextResponse.json({
         success: result.success,
@@ -474,8 +246,8 @@ export async function POST(request: NextRequest) {
       // Background restore - return progressId immediately
       console.log('[restore] Starting background restore:', progressId);
       
-      // Run restore in background (don't await)
-      void runRestore();
+      // Run restore in background (don't await); failures are recorded in the progress entry
+      done.catch(() => {});
 
       return NextResponse.json({
         message: 'Restore started in background',

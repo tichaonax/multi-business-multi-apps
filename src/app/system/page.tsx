@@ -1,10 +1,12 @@
 'use client'
 
 /**
- * MBM-384: organizations — the list, and registering a new one.
+ * MBM-384: organizations — the list, registering a new one, and (phase 5)
+ * backing up everything.
  */
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { BackupJobStatus } from '@/components/system/backup-job-status'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,6 +25,16 @@ export default function OrganizationsPage() {
   const [form, setForm] = useState({ name: '', slug: '', adminName: '', adminEmail: '', adminUsername: '', adminPassword: '' })
   const [saving, setSaving] = useState(false)
   const [result, setResult] = useState<{ ok: boolean; text: string; steps?: string[] } | null>(null)
+  const [everything, setEverything] = useState<{ jobs: { name: string; progressId: string }[]; skipped: string[] } | null>(null)
+
+  // Phase 5: every switched-on organization, one after another, then the system database
+  const backUpEverything = async () => {
+    if (!confirm('Back up every organization (one file each, one after another) and the system database?')) return
+    const r = await fetch('/api/system/backup', { method: 'POST' })
+    const d = await r.json().catch(() => ({}))
+    if (!r.ok) return setError(d.error || `Failed (${r.status})`)
+    setEverything(d)
+  }
 
   const load = () => fetch('/api/system/organizations').then(async r => {
     const d = await r.json()
@@ -54,8 +66,19 @@ export default function OrganizationsPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold text-primary">Organizations</h1>
-        <button onClick={() => setShowForm(s => !s)} className="btn-primary">{showForm ? 'Close' : '+ Register organization'}</button>
+        <div className="flex gap-2">
+          <button onClick={backUpEverything} className="px-3 py-2 text-sm rounded border border-gray-300 dark:border-gray-600 text-primary">Back up everything</button>
+          <button onClick={() => setShowForm(s => !s)} className="btn-primary">{showForm ? 'Close' : '+ Register organization'}</button>
+        </div>
       </div>
+
+      {everything && (
+        <div className="card p-4 space-y-1">
+          <h2 className="font-semibold text-primary">Back up everything</h2>
+          {everything.jobs.map(j => <BackupJobStatus key={j.progressId} progressId={j.progressId} label={j.name} />)}
+          {everything.skipped.length > 0 && <p className="text-sm text-secondary">Switched off, not backed up: {everything.skipped.join(', ')}</p>}
+        </div>
+      )}
 
       {mode === 'legacy' && (
         <div className="p-3 rounded border border-amber-300 bg-amber-50 dark:bg-amber-900/20 text-sm text-primary">

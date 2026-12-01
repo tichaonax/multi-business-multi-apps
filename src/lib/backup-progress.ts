@@ -1,6 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import os from 'os'
+import crypto from 'crypto'
 
 // Disable verbose logging in production for performance
 const VERBOSE_LOGGING = process.env.VERBOSE_BACKUP_LOGGING === 'true'
@@ -35,15 +36,20 @@ export type ProgressEntry = {
   // progress bar tracks tables completed out of this fixed, known-upfront
   // count instead of records processed out of a total.
   totalTables?: number;
+  // MBM-384: the organization the job belongs to (null = no organizations
+  // yet; '__system__' = the system database backup). Only that
+  // organization can see, stop or download it.
+  organizationId?: string | null;
 }
 
 const _progress = new Map<string, ProgressEntry>()
 const _cleanupTimers = new Map<string, NodeJS.Timeout>()
 
-export function createProgressId() {
-  const id = Math.random().toString(36).slice(2, 10)
+export function createProgressId(organizationId: string | null = null) {
+  // MBM-384: long and random — the id is all a download needs
+  const id = crypto.randomBytes(16).toString('hex')
   const startedAt = new Date().toISOString()
-  const entry = { processed: 0, total: 0, startedAt, updatedAt: startedAt, counts: {}, errors: [] }
+  const entry = { processed: 0, total: 0, startedAt, updatedAt: startedAt, counts: {}, errors: [], organizationId }
   _progress.set(id, entry)
   try {
     const filePath = path.join(_progressDir, `progress-${id}.json`)
@@ -154,6 +160,7 @@ export function updateProgress(id: string, entry: Partial<ProgressEntry>) {
 }
 
 export function getProgress(id: string) {
+  if (!/^[a-z0-9]{1,64}$/i.test(id)) return null // ids name files below
   const res = _progress.get(id) ?? null
   // If we have an in-memory entry, consider rehydrating from file if file has newer updatedAt
   try {

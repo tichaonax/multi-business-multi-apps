@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getReleaseInfo } from '@/lib/release-info'
+import { currentOrganizationId, runForOrganization } from '@/lib/organization-context'
+import { organizationMode, listOrganizations } from '@/lib/organizations'
 
 // Track server start time
 const SERVER_START_TIME = Date.now()
@@ -24,11 +26,17 @@ function formatUptime(ms: number): string {
 
 export async function GET() {
   try {
-    // Test database connection
-    await prisma.$executeRaw`SELECT 1 as test`
-
-    // Get user count as an additional test
-    const userCount = await prisma.users.count()
+    const check = async () => {
+      // Test database connection
+      await prisma.$executeRaw`SELECT 1 as test`
+      // Get user count as an additional test
+      return prisma.users.count()
+    }
+    // MBM-384: with several organizations an anonymous check (install-release.ps1)
+    // has none, so it checks the default organization's database
+    const fallback = !currentOrganizationId() && organizationMode() === 'multi'
+      ? listOrganizations().find(o => o.isDefault && o.isActive) : null
+    const userCount = fallback ? await runForOrganization(fallback.id, check) : await check()
 
     // Calculate uptime
     const uptimeMs = Date.now() - SERVER_START_TIME

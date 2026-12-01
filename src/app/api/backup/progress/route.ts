@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getProgress, requestCancel } from '@/lib/backup-progress'
 import { getServerUser } from '@/lib/get-server-user'
 import { isBusinessOwner } from '@/lib/permission-utils'
+import { jobVisibleHere } from '@/lib/backup-jobs'
 
 export async function GET(request: NextRequest) {
   const url = new URL(request.url)
@@ -12,7 +13,7 @@ export async function GET(request: NextRequest) {
   console.log(`[api/backup/progress] GET id=${id} pid=${process.pid} reqUrl=${request.url}`)
 
   const progress = getProgress(id)
-  if (!progress) {
+  if (!jobVisibleHere(progress)) { // MBM-384: another organization's job is "not found"
     console.log(`[api/backup/progress] GET no progress for id=${id} pid=${process.pid}`)
     return NextResponse.json({ error: 'Progress id not found' }, { status: 404 })
   }
@@ -33,7 +34,7 @@ export async function POST(request: NextRequest) {
   const id = new URL(request.url).searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'Missing progress id' }, { status: 400 })
   const progress = getProgress(id)
-  if (!progress) return NextResponse.json({ error: 'Progress id not found' }, { status: 404 })
+  if (!jobVisibleHere(progress)) return NextResponse.json({ error: 'Progress id not found' }, { status: 404 })
   if (progress.model === 'completed' || progress.model === 'error' || progress.model === 'cancelled') {
     return NextResponse.json({ stopped: false, message: 'Already finished' })
   }

@@ -2,14 +2,16 @@
 
 /**
  * MBM-384: one organization — its businesses (register, deactivate,
- * reactivate), local admins, module licences and device enrolment codes.
+ * reactivate), local admins, module licences, device enrolment codes and
+ * (phase 5) backups and restores.
  */
 import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
+import { BackupJobStatus } from '@/components/system/backup-job-status'
 
 const input = 'w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-800 text-primary'
-type Tab = 'businesses' | 'admins' | 'licences' | 'devices'
+type Tab = 'businesses' | 'admins' | 'licences' | 'devices' | 'backups'
 
 async function call(url: string, method = 'GET', body?: unknown) {
   const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined })
@@ -54,9 +56,9 @@ export default function OrganizationPage() {
       {msg && <div className={`p-3 rounded text-sm ${msg.ok ? 'bg-green-50 dark:bg-green-900/20 text-green-800 dark:text-green-300' : 'bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300'}`}>{msg.text}</div>}
 
       <div className="flex gap-2 border-b border-gray-200 dark:border-gray-700">
-        {(['businesses', 'admins', 'licences', 'devices'] as Tab[]).map(t => (
+        {(['businesses', 'admins', 'licences', 'devices', 'backups'] as Tab[]).map(t => (
           <button key={t} onClick={() => { setTab(t); setMsg(null) }} className={`px-3 py-2 text-sm -mb-px border-b-2 ${tab === t ? 'border-blue-600 text-blue-600' : 'border-transparent text-secondary'}`}>
-            {{ businesses: 'Businesses', admins: 'Local admins', licences: 'Licences', devices: 'Devices' }[t]}
+            {{ businesses: 'Businesses', admins: 'Local admins', licences: 'Licences', devices: 'Devices', backups: 'Backups' }[t]}
           </button>
         ))}
       </div>
@@ -64,6 +66,7 @@ export default function OrganizationPage() {
       {tab === 'admins' && org.isActive && <Admins base={base} report={report} />}
       {tab === 'licences' && <Licences base={base} report={report} />}
       {tab === 'devices' && <Devices base={base} report={report} active={org.isActive} />}
+      {tab === 'backups' && <Backups base={base} report={report} org={org} />}
     </div>
   )
 }
@@ -261,6 +264,72 @@ function Devices({ base, report, active }: { base: string; report: Report; activ
             </tr>))}</tbody>
         </table>
       )}
+    </div>
+  )
+}
+
+function Backups({ base, report, org }: { base: string; report: Report; org: any }) {
+  const [backups, setBackups] = useState<string[]>([])
+  const [restoreJob, setRestoreJob] = useState<string | null>(null)
+  const [file, setFile] = useState<File | null>(null)
+  const [typed, setTyped] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const backUp = async () => {
+    try { const d = await call(`${base}/backup`, 'POST'); setBackups(b => [d.progressId, ...b]) } catch (e: any) { report(false, e.message) }
+  }
+  const restore = async () => {
+    if (!file) return
+    setBusy(true)
+    const send = (confirmBase: boolean) => fetch(`${base}/restore`, {
+      method: 'POST', body: file,
+      headers: {
+        'x-restore-compressed': String(file.name.endsWith('.gz')),
+        'x-confirm-organization': typed,
+        ...(confirmBase ? { 'x-restore-confirm-base': 'true' } : {}),
+      },
+    })
+    try {
+      let r = await send(false)
+      let d = await r.json().catch(() => ({}))
+      if (r.status === 409 && d.requiresBaseConfirmation) {
+        if (!confirm(`This backup only holds images added since ${new Date(d.incremental.since).toLocaleString()}. Restore it only on top of its full backup. Continue?`)) return
+        r = await send(true)
+        d = await r.json().catch(() => ({}))
+      }
+      if (!r.ok) throw new Error(d.error || `Failed (${r.status})`)
+      setRestoreJob(d.progressId)
+      setFile(null); setTyped('')
+    } catch (e: any) { report(false, e.message) } finally { setBusy(false) }
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="card p-4 space-y-3">
+        <h3 className="font-semibold text-primary">Back up</h3>
+        <p className="text-sm text-secondary">A full backup of {org.name}'s database (every business, user, setting and image). The file records the organization, so it can only be restored into {org.name}.</p>
+        {org.isActive ? <button onClick={backUp} className="btn-primary">Back up {org.name} now</button>
+          : <p className="text-sm text-secondary">Switch the organization on to back it up.</p>}
+        {backups.map(id => <BackupJobStatus key={id} progressId={id} label="Backup" />)}
+      </div>
+      <div className="card p-4 space-y-3">
+        <h3 className="font-semibold text-primary">Restore</h3>
+        <p className="text-sm text-secondary">Adds and updates records from a backup of {org.name}; nothing is deleted. A backup from another organization is refused. Everything is recorded in the audit trail.</p>
+        {org.isActive ? (
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="text-sm text-secondary">Backup file
+              <input type="file" accept=".gz,.json" onChange={e => setFile(e.target.files?.[0] ?? null)} className="block text-primary" />
+            </label>
+            <label className="text-sm text-secondary">Type <span className="font-mono">{org.slug}</span> to confirm
+              <input className={input} value={typed} onChange={e => setTyped(e.target.value)} />
+            </label>
+            <button onClick={restore} disabled={!file || typed.trim().toLowerCase() !== org.slug || busy} className="btn-primary disabled:opacity-50">
+              {busy ? 'Uploading…' : `Restore into ${org.name}`}
+            </button>
+          </div>
+        ) : <p className="text-sm text-secondary">Switch the organization on to restore into it.</p>}
+        {restoreJob && <BackupJobStatus progressId={restoreJob} label="Restore" kind="restore" />}
+      </div>
     </div>
   )
 }
