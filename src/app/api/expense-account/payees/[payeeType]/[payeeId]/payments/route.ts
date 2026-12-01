@@ -4,6 +4,89 @@ import { getEffectivePermissions } from '@/lib/permission-utils'
 import { getServerUser } from '@/lib/get-server-user'
 
 /**
+ * MBM-383: every payment to a payee (one you can pick on the page, or a combo), newest first, in
+ * the date range — what Payee Payment History lists before a payee is picked.
+ * One row per payment, naming its payee (a combo payment: "Several payees").
+ * The caller has already checked the user's permissions.
+ */
+async function allPayeePayments(request: NextRequest) {
+  const sp = new URL(request.url).searchParams
+  const startDate = sp.get('startDate')
+  const endDate = sp.get('endDate')
+  const limit = Math.min(parseInt(sp.get('limit') || '200'), 1000)
+
+  // Real payees only — not NONE / OTHER (internal costs), transfers or loan payments
+  const where: any = { status: { not: 'REJECTED' }, payeeType: { in: ['USER', 'EMPLOYEE', 'PERSON', 'BUSINESS', 'SUPPLIER', 'COMBO'] } }
+  if (startDate || endDate) {
+    where.paymentDate = {}
+    if (startDate) where.paymentDate.gte = new Date(startDate)
+    if (endDate) { const end = new Date(endDate); end.setUTCDate(end.getUTCDate() + 1); where.paymentDate.lt = end }
+  }
+
+  const [rows, totals] = await Promise.all([
+    prisma.expenseAccountPayments.findMany({
+      where,
+      include: {
+        expenseAccount: { select: { id: true, accountName: true, accountNumber: true } },
+        category: { select: { id: true, name: true, emoji: true } },
+        creator: { select: { id: true, name: true, email: true } },
+        submitter: { select: { id: true, name: true, email: true } },
+        payeeUser: { select: { id: true, name: true } },
+        payeeEmployee: { select: { id: true, fullName: true } },
+        payeePerson: { select: { id: true, fullName: true } },
+        payeeBusiness: { select: { id: true, name: true } },
+        payeeSupplier: { select: { id: true, name: true } },
+        _count: { select: { expense_payment_receipts: true } },
+      },
+      orderBy: [{ paymentDate: 'desc' }, { createdAt: 'desc' }],
+      take: limit,
+    }),
+    prisma.expenseAccountPayments.aggregate({ where, _count: true, _sum: { amount: true } }),
+  ])
+
+  const payeeOf = (p: any): { type: string; id: string | null; name: string } => {
+    switch (p.payeeType) {
+      case 'USER': return { type: 'USER', id: p.payeeUserId, name: p.payeeUser?.name || 'Unknown user' }
+      case 'EMPLOYEE': return { type: 'EMPLOYEE', id: p.payeeEmployeeId, name: p.payeeEmployee?.fullName || 'Unknown employee' }
+      case 'PERSON': return { type: 'PERSON', id: p.payeePersonId, name: p.payeePerson?.fullName || 'Unknown person' }
+      case 'BUSINESS': return { type: 'BUSINESS', id: p.payeeBusinessId, name: p.payeeBusiness?.name || 'Unknown business' }
+      case 'SUPPLIER': return { type: 'SUPPLIER', id: p.payeeSupplierId, name: p.payeeSupplier?.name || 'Unknown supplier' }
+      case 'COMBO': return { type: 'COMBO', id: null, name: 'Several payees' }
+      default: return { type: p.payeeType, id: null, name: p.payeeType }
+    }
+  }
+
+  const payments = rows.map(p => ({
+    id: p.id,
+    paymentId: p.id,
+    hasReceipt: p._count.expense_payment_receipts > 0,
+    amount: Number(p.amount),
+    paymentAmount: Number(p.amount),
+    paymentDate: p.paymentDate.toISOString(),
+    category: p.category,
+    receiptNumber: p.receiptNumber,
+    notes: p.notes,
+    status: p.status,
+    expenseAccount: p.expenseAccount,
+    createdBy: p.creator,
+    submittedBy: p.submitter,
+    createdAt: p.createdAt.toISOString(),
+    payee: payeeOf(p),
+  }))
+
+  return NextResponse.json({
+    success: true,
+    data: {
+      payee: { id: 'ALL', type: 'ALL', name: 'All payees' },
+      totalPaid: Number(totals._sum.amount ?? 0),
+      paymentCount: totals._count,
+      payments,
+      pagination: { total: totals._count, limit, offset: 0, hasMore: totals._count > payments.length },
+    },
+  })
+}
+
+/**
  * GET /api/expense-account/payees/[payeeType]/[payeeId]/payments
  * Fetch all payments to a specific payee across ALL expense accounts
  *
@@ -37,6 +120,11 @@ export async function GET(
     }
 
     const { payeeType, payeeId } = await params
+
+    // MBM-383: /payees/ALL/ALL/payments — every payment that has a payee,
+    // newest first, each naming its payee (Payee Payment History with no
+    // payee picked yet).
+    if (payeeType === 'ALL') return allPayeePayments(request)
 
     // Validate payeeType (CONTRACTOR is an alias for PERSON — stored as PERSON in DB)
     const validPayeeTypes = ['USER', 'EMPLOYEE', 'PERSON', 'CONTRACTOR', 'BUSINESS', 'SUPPLIER']

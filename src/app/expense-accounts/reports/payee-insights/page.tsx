@@ -6,6 +6,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { ContentLayout } from '@/components/layout/content-layout'
+import { toYmd } from '@/lib/date-range-presets' // MBM-383: local day, not the UTC one
 import { DateRangeSelector, DateRange } from '@/components/reports/date-range-selector'
 import { getEffectivePermissions } from '@/lib/permission-utils'
 import {
@@ -162,8 +163,8 @@ export default function PayeeInsightsPage() {
     setViewLoading(true)
     const params = new URLSearchParams({ limit: '50' })
     if (!allTime) {
-      params.set('startDate', dateRange.start.toISOString().split('T')[0])
-      params.set('endDate', dateRange.end.toISOString().split('T')[0])
+      params.set('startDate', toYmd(dateRange.start))
+      params.set('endDate', toYmd(dateRange.end))
     }
     fetch(`/api/expense-account/payees/${payeeApiType(group)}/${p.payeeId}/payments?${params}`, { credentials: 'include' })
       .then(async (res) => {
@@ -199,8 +200,8 @@ export default function PayeeInsightsPage() {
     try {
       const params = new URLSearchParams({ group: activeGroup })
       if (!allTime) {
-        params.set('startDate', dateRange.start.toISOString().split('T')[0])
-        params.set('endDate', dateRange.end.toISOString().split('T')[0])
+        params.set('startDate', toYmd(dateRange.start))
+        params.set('endDate', toYmd(dateRange.end))
       }
       const res = await fetch(`/api/expense-account/reports/payee-insights?${params}`, { credentials: 'include' })
       const json = await res.json()

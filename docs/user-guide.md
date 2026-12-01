@@ -7180,6 +7180,16 @@ The Payee Payment History report shows every individual payment transaction made
 
 ---
 
+#### All Payees (before you pick one)
+
+With no payee picked, the report lists **every payment made to a payee** in the date range, newest at the top. This covers employees, persons, suppliers, businesses and users, plus combo payments ("Several payees"). Each row shows who was paid and from which account.
+- Click a payee's name in a row to see only that payee.
+- The search box above the list also matches payee names.
+- **Export CSV** includes a Payee column.
+- With a wide range (e.g. All Time), the newest 200 are shown, and the count says "latest 200 of N".
+- Internal costs with no named payee, account transfers and loan payments are not listed.
+- Clear the payee (×) to come back to everyone.
+
 #### Selecting a Payee
 
 The **Select Payee** dropdown at the top of the report searches across all payee types:

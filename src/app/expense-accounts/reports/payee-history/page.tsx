@@ -43,6 +43,8 @@ interface Payment {
   // distinct roles, see the Expense Account workflow.
   createdBy?: PersonRef | null
   submittedBy?: PersonRef | null
+  // MBM-383: set in the all-payees list (no payee picked)
+  payee?: { type: string; id: string | null; name: string }
 }
 
 interface AccountBreakdownEntry {
@@ -60,6 +62,7 @@ interface PayeeSummary {
   accountsCount?: number
   accountBreakdown?: AccountBreakdownEntry[]
   payments: Payment[]
+  pagination?: { total: number; hasMore: boolean }
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -71,6 +74,7 @@ const PAYEE_TYPE_LABELS: Record<string, string> = {
   BUSINESS: 'Business',
   USER: 'User',
   CONTRACTOR: 'Contractor',
+  COMBO: 'Combo',
 }
 
 const PAYEE_TYPE_COLORS: Record<string, string> = {
@@ -90,8 +94,9 @@ function fmtDate(iso: string) {
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
+// MBM-383: the picked day in local time (toISOString gave the UTC day, a day early east of UTC)
 function toISODate(d: Date) {
-  return d.toISOString().split('T')[0]
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 function defaultDateRange(): DateRange {
@@ -159,7 +164,7 @@ function PayeeSelector({ payees, selected, onSelect }: {
             >×</button>
           </>
         ) : (
-          <span className="text-sm text-gray-400 flex-1">Search for a payee...</span>
+          <span className="text-sm text-gray-400 flex-1">All payees — search to show one payee only…</span>
         )}
         <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
@@ -279,11 +284,12 @@ export default function PayeePaymentHistoryPage() {
     loadPayees()
   }, [status, session])
 
+  // MBM-383: no payee picked = every payee's payments, newest first
   useEffect(() => {
-    if (!selectedPayee) { setSummary(null); setPaymentError(null); return }
+    if (status !== 'authenticated') return
     setExpandedAccountIds(new Set())
     loadPayments()
-  }, [selectedPayee, dateRange, allTime])
+  }, [status, selectedPayee, dateRange, allTime])
 
   const loadPayees = async () => {
     try {
@@ -325,8 +331,10 @@ export default function PayeePaymentHistoryPage() {
     }
   }
 
+  // MBM-383: only the newest request may fill the page (all-payees then a picked payee can race)
+  const loadSeqRef = useRef(0)
   const loadPayments = async () => {
-    if (!selectedPayee) return
+    const seq = ++loadSeqRef.current
     setLoadingPayments(true)
     setPaymentError(null)
     setSummary(null)
@@ -339,11 +347,15 @@ export default function PayeePaymentHistoryPage() {
       params.set('limit', '200')
 
       const res = await fetch(
-        `/api/expense-account/payees/${selectedPayee.type}/${selectedPayee.id}/payments?${params}`,
+        selectedPayee
+          ? `/api/expense-account/payees/${selectedPayee.type}/${selectedPayee.id}/payments?${params}`
+          : `/api/expense-account/payees/ALL/ALL/payments?${params}`,
         { credentials: 'include' }
       )
+      if (seq !== loadSeqRef.current) return
       if (res.ok) {
         const data = await res.json()
+        if (seq !== loadSeqRef.current) return
         setSummary(data.data || null)
       } else {
         const errData = await res.json().catch(() => ({}))
@@ -351,18 +363,19 @@ export default function PayeePaymentHistoryPage() {
         setPaymentError(msg)
       }
     } catch {
-      setPaymentError('Network error — could not load payments')
+      if (seq === loadSeqRef.current) setPaymentError('Network error — could not load payments')
     } finally {
-      setLoadingPayments(false)
+      if (seq === loadSeqRef.current) setLoadingPayments(false)
     }
   }
 
   const handleExportCsv = () => {
     if (!filteredPayments.length) return
-    const header = 'Date,Amount,Category,Receipt #,Account,Status,Notes'
+    const header = `Date,${selectedPayee ? '' : 'Payee,'}Amount,Category,Receipt #,Account,Status,Notes`
     const lines = filteredPayments.map(p =>
       [
         fmtDate(p.paymentDate),
+        ...(selectedPayee ? [] : [(p.payee?.name || '').replace(/,/g, ';')]),
         p.amount.toFixed(2),
         p.category?.name || '',
         p.receiptNumber || '',
@@ -375,7 +388,7 @@ export default function PayeePaymentHistoryPage() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `${(selectedPayee?.name || 'payee').replace(/\s+/g, '_')}_payment_history.csv`
+    a.download = `${(selectedPayee?.name || 'all_payees').replace(/\s+/g, '_')}_payment_history.csv`
     a.click()
     URL.revokeObjectURL(url)
   }
@@ -384,6 +397,7 @@ export default function PayeePaymentHistoryPage() {
 
   const matchesSearch = (p: Payment, q: string) =>
     !q ||
+    (p.payee?.name || '').toLowerCase().includes(q) ||
     fmtDate(p.paymentDate).toLowerCase().includes(q) ||
     p.amount.toFixed(2).includes(q) ||
     (p.category?.name || '').toLowerCase().includes(q) ||
@@ -424,6 +438,23 @@ export default function PayeePaymentHistoryPage() {
   // payments — used both for the flat "All Payments" view and for each
   // expanded account group in the "By Account" drill-down, so the two
   // views can't drift out of sync with each other.
+  // MBM-383: in the all-payees list each row names its payee; clicking it shows that payee only
+  const showPayee = !selectedPayee
+  const pickPayee = (e: React.MouseEvent, p: Payment) => {
+    e.stopPropagation()
+    if (!p.payee?.id || p.payee.type === 'COMBO') return
+    const known = allPayees.find(x => x.id === p.payee!.id && (x.type === p.payee!.type || (p.payee!.type === 'PERSON' && x.type === 'CONTRACTOR')))
+    setSelectedPayee(known || { id: p.payee.id, type: p.payee.type, name: p.payee.name })
+  }
+  const payeeCell = (p: Payment) => p.payee ? (
+    <span className="inline-flex items-center gap-1.5 min-w-0">
+      <TypeBadge type={p.payee.type} />
+      {p.payee.id && p.payee.type !== 'COMBO'
+        ? <button onClick={e => pickPayee(e, p)} className="text-blue-600 dark:text-blue-400 hover:underline truncate text-left" title="Show this payee only">{p.payee.name}</button>
+        : <span className="text-gray-600 dark:text-gray-400 truncate">{p.payee.name}</span>}
+    </span>
+  ) : null
+
   function renderPaymentsList(list: Payment[]) {
     return (
       <>
@@ -439,6 +470,7 @@ export default function PayeePaymentHistoryPage() {
                 <span className="text-gray-700 dark:text-gray-300 text-sm">{fmtDate(p.paymentDate)}</span>
                 <span className="font-medium text-red-600 dark:text-red-400">{fmt(p.amount)}</span>
               </div>
+              {showPayee && p.payee && <div className="text-sm">{payeeCell(p)}</div>}
               <div><StatusBadge status={p.status} /></div>
               <div className="grid grid-cols-2 gap-x-3 gap-y-2">
                 <div>
@@ -458,7 +490,7 @@ export default function PayeePaymentHistoryPage() {
                     <p className="text-gray-500 dark:text-gray-400 font-mono text-xs">{p.receiptNumber || <span className="text-gray-300 dark:text-gray-600">—</span>}</p>
                   )}
                 </div>
-                {!groupByAccount && (
+                {(!groupByAccount || showPayee) && (
                   <div className="col-span-2">
                     <p className="text-[10px] uppercase tracking-wide text-gray-500 dark:text-gray-400">Account</p>
                     <p className="text-gray-600 dark:text-gray-400 text-xs">{p.expenseAccount?.accountName || '—'}</p>
@@ -488,10 +520,11 @@ export default function PayeePaymentHistoryPage() {
             <thead className="bg-gray-50 dark:bg-gray-700">
               <tr>
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Date</th>
+                {showPayee && <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Payee</th>}
                 <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Amount</th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Category</th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Receipt</th>
-                {!groupByAccount && (
+                {(!groupByAccount || showPayee) && (
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Account</th>
                 )}
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Submitted By</th>
@@ -508,6 +541,7 @@ export default function PayeePaymentHistoryPage() {
                   className="hover:bg-gray-50 dark:hover:bg-gray-700/40 cursor-pointer"
                 >
                   <td className="px-4 py-3 text-gray-700 dark:text-gray-300 whitespace-nowrap">{fmtDate(p.paymentDate)}</td>
+                  {showPayee && <td className="px-4 py-3 text-xs max-w-[16rem]">{payeeCell(p)}</td>}
                   <td className="px-4 py-3 text-right font-medium text-red-600 dark:text-red-400 whitespace-nowrap">{fmt(p.amount)}</td>
                   <td className="px-4 py-3 text-gray-600 dark:text-gray-400">{p.category?.name || <span className="text-gray-300 dark:text-gray-600">—</span>}</td>
                   <td className="px-4 py-3 text-xs">
@@ -522,7 +556,7 @@ export default function PayeePaymentHistoryPage() {
                       <span className="text-gray-500 dark:text-gray-400 font-mono">{p.receiptNumber || <span className="text-gray-300 dark:text-gray-600">—</span>}</span>
                     )}
                   </td>
-                  {!groupByAccount && (
+                  {(!groupByAccount || showPayee) && (
                     <td className="px-4 py-3 text-gray-600 dark:text-gray-400 text-xs">{p.expenseAccount?.accountName || '—'}</td>
                   )}
                   <td className="px-4 py-3 text-gray-600 dark:text-gray-400 text-xs">{p.submittedBy?.name || <span className="text-gray-300 dark:text-gray-600">—</span>}</td>
@@ -582,18 +616,11 @@ export default function PayeePaymentHistoryPage() {
           onAllTimeChange={setAllTime}
         />
 
-        {/* Content — only shown after payee is selected */}
-        {!selectedPayee ? (
-          <div className="flex flex-col items-center justify-center py-20 text-gray-400 dark:text-gray-500 space-y-2">
-            <svg className="w-12 h-12 opacity-40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
-            </svg>
-            <p className="text-sm">Select a payee above to view their payment history</p>
-          </div>
-        ) : paymentError ? (
+        {/* Content — one payee's payments, or (MBM-383) every payee's, newest first */}
+        {paymentError ? (
           <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-5 text-center space-y-2">
             <p className="text-sm font-medium text-red-700 dark:text-red-400">{paymentError}</p>
-            <p className="text-xs text-red-500 dark:text-red-500">Try selecting the payee again or contact support if the issue persists.</p>
+            <p className="text-xs text-red-500 dark:text-red-500">Try again, or contact support if the issue persists.</p>
           </div>
         ) : loadingPayments ? (
           <div className="flex items-center justify-center py-16">
@@ -620,11 +647,12 @@ export default function PayeePaymentHistoryPage() {
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2 min-w-0">
                     <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100 truncate">
-                      {selectedPayee.name}
+                      {selectedPayee ? selectedPayee.name : 'All payees · newest first'}
                     </h3>
-                    <TypeBadge type={selectedPayee.type} />
+                    {selectedPayee && <TypeBadge type={selectedPayee.type} />}
                     <span className="text-xs text-gray-400 whitespace-nowrap">
                       {paymentSearch ? `${filteredPayments.length} of ${payments.length}` : `${payments.length}`} payment{payments.length !== 1 ? 's' : ''}
+                      {!selectedPayee && summary?.pagination?.hasMore ? ` (latest ${payments.length} of ${summary.pagination.total})` : ''}
                     </span>
                   </div>
                   {payments.length > 0 && (
@@ -641,11 +669,11 @@ export default function PayeePaymentHistoryPage() {
                     type="text"
                     value={paymentSearch}
                     onChange={e => setPaymentSearch(e.target.value)}
-                    placeholder="Search by date, amount, category, receipt #, account, submitted/paid by, status, notes…"
+                    placeholder={selectedPayee ? 'Search by date, amount, category, receipt #, account, submitted/paid by, status, notes…' : 'Search by payee, date, amount, category, receipt #, account, status, notes…'}
                     className="w-full px-3 py-1.5 text-sm border border-gray-200 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-500"
                   />
                 )}
-                {payments.length > 0 && (summary?.accountBreakdown?.length ?? 0) > 1 && (
+                {selectedPayee && payments.length > 0 && (summary?.accountBreakdown?.length ?? 0) > 1 && (
                   <div className="flex items-center rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden text-xs font-medium w-fit">
                     <button
                       onClick={() => setGroupByAccount(true)}
@@ -670,7 +698,7 @@ export default function PayeePaymentHistoryPage() {
                     <p className="text-xs">Try enabling <span className="font-semibold">All Time</span> above to see all historical payments.</p>
                   )}
                 </div>
-              ) : groupByAccount && (summary?.accountBreakdown?.length ?? 0) > 0 ? (
+              ) : selectedPayee && groupByAccount && (summary?.accountBreakdown?.length ?? 0) > 0 ? (
                 // By-account drill-down — collapsed by default, showing each
                 // account's total and count (server-computed, so correct
                 // even while a search is narrowing what's shown if expanded).

@@ -10,8 +10,9 @@ import { ContentLayout } from '@/components/layout/content-layout'
 import { DateRangeSelector, DateRange } from '@/components/reports/date-range-selector'
 import { getEffectivePermissions } from '@/lib/permission-utils'
 
+// MBM-383: the picked day in local time (toISOString gave the UTC day, a day early east of UTC)
 function toISODate(d: Date) {
-  return d.toISOString().split('T')[0]
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 function defaultDateRange(): DateRange {
