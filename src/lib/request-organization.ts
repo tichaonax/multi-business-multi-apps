@@ -88,6 +88,8 @@ export async function decideRequest(req: IncomingMessage, path: string): Promise
 
   // System administrators: /system only
   if (token?.kind === 'SYSTEM_ADMIN') {
+    // After sign-in everyone lands on /auth/redirect, a business page: straight to /system instead
+    if (path === '/auth/redirect') return { action: 'reply', status: 302, location: '/system' }
     if (startsWithAny(path, SYSTEM_AREA)) return { action: 'continue', organizationId: null }
     return refuse(403, 'System administrators manage organizations from /system', '/system')
   }
