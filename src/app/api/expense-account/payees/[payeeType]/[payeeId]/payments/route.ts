@@ -3,6 +3,9 @@ import { prisma } from '@/lib/prisma'
 import { getEffectivePermissions } from '@/lib/permission-utils'
 import { getServerUser } from '@/lib/get-server-user'
 
+// Rejected, cancelled, queued and draft payments were never paid — left out of the list and Total Paid
+const NOT_PAID = ['REJECTED', 'CANCELLED', 'QUEUED', 'DRAFT']
+
 /**
  * MBM-383: every payment to a payee (one you can pick on the page, or a combo), newest first, in
  * the date range — what Payee Payment History lists before a payee is picked.
@@ -16,7 +19,7 @@ async function allPayeePayments(request: NextRequest) {
   const limit = Math.min(parseInt(sp.get('limit') || '200'), 1000)
 
   // Real payees only — not NONE / OTHER (internal costs), transfers or loan payments
-  const where: any = { status: { not: 'REJECTED' }, payeeType: { in: ['USER', 'EMPLOYEE', 'PERSON', 'BUSINESS', 'SUPPLIER', 'COMBO'] } }
+  const where: any = { status: { notIn: NOT_PAID }, payeeType: { in: ['USER', 'EMPLOYEE', 'PERSON', 'BUSINESS', 'SUPPLIER', 'COMBO'] } }
   if (startDate || endDate) {
     where.paymentDate = {}
     if (startDate) where.paymentDate.gte = new Date(startDate)
@@ -150,7 +153,7 @@ export async function GET(
     if (endDate) { const end = new Date(endDate); end.setUTCDate(end.getUTCDate() + 1); dateFilter.lt = end }
 
     // Build payee filter based on type
-    const payeeFilter: any = { status: { not: 'REJECTED' } }
+    const payeeFilter: any = { status: { notIn: NOT_PAID } }
     switch (payeeType) {
       case 'USER':
         payeeFilter.payeeType = 'USER'
@@ -267,7 +270,7 @@ export async function GET(
         payeeType: receiptPayeeType,
         [receiptPayeeField]: payeeId,
         expensePayment: {
-          status: { not: 'REJECTED' },
+          status: { notIn: NOT_PAID },
           ...(accountId ? { expenseAccountId: accountId } : {}),
         },
       }

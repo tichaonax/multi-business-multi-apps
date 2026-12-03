@@ -998,8 +998,8 @@ export function TransactionHistory({ accountId, defaultType = '', defaultSortOrd
 
         {/* Row 1 (MBM-372): 📅 dates, Group, Reset first — next to the date
             pills that open under them — and the search box last */}
-        <div className="flex gap-2 mb-2">
-          <div className="relative flex-1 order-4">
+        <div className="flex flex-wrap gap-2 mb-2">
+          <div className="relative flex-1 basis-full sm:basis-0 order-4">
             <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
@@ -1026,7 +1026,7 @@ export function TransactionHistory({ accountId, defaultType = '', defaultSortOrd
             value={groupBy === 'auto' ? resolvedGroupBy : (groupBy ?? '')}
             onChange={e => changeGroupBy(e.target.value)}
             title="Group the transactions"
-            className={`order-2 px-2 py-1.5 text-sm font-medium rounded-md border whitespace-nowrap ${groupBy
+            className={`order-2 min-w-0 flex-1 sm:flex-none px-2 py-1.5 text-sm font-medium rounded-md border whitespace-nowrap ${groupBy
               ? 'text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950 border-blue-300 dark:border-blue-700'
               : 'text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 border-gray-300 dark:border-gray-600'}`}
           >
@@ -1090,7 +1090,7 @@ export function TransactionHistory({ accountId, defaultType = '', defaultSortOrd
 
           {/* Date range: From → To inline */}
           <div className="flex items-end gap-1">
-            <div className="w-32">
+            <div className="w-36">
               <DateInput
                 label="From"
                 value={startDate}
@@ -1099,7 +1099,7 @@ export function TransactionHistory({ accountId, defaultType = '', defaultSortOrd
               />
             </div>
             <span className="text-gray-400 dark:text-gray-500 text-xs pb-2">→</span>
-            <div className="w-32">
+            <div className="w-36">
               <DateInput
                 label="To"
                 value={endDate}

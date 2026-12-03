@@ -1232,7 +1232,7 @@ export function PaymentForm({
           {/* Category, Subcategory & Sub-subcategory */}
           {isPersonalAccount ? (
             /* Personal account: locked "Personal" label + 20 personal categories + sub-categories */
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               {/* Locked Category label */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
@@ -1313,7 +1313,7 @@ export function PaymentForm({
               const globalCategories = categories.filter(c => !c.isDomainCategory)
 
               return (
-                <div className={`grid ${showSubcategories ? 'grid-cols-3' : 'grid-cols-1'} gap-4`}>
+                <div className={`grid ${showSubcategories ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-1'} gap-4`}>
                   <div className="space-y-3">
                     {/* Domain picker */}
                     <div>

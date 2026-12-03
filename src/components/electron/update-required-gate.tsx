@@ -212,8 +212,8 @@ export function UpdateRequiredGate() {
   if (!isElectron) {
     if (!isPcBrowser || dismissed || !agentProblem) return null
     return (
-      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[9990] max-w-[calc(100%-2rem)] flex items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950 dark:border-amber-700 px-4 py-2 text-sm text-amber-900 dark:text-amber-200 shadow-lg" role="status">
-        <span>
+      <div className="fixed bottom-4 inset-x-4 mx-auto w-fit max-w-4xl z-[9990] flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950 dark:border-amber-700 px-4 py-2 text-sm text-amber-900 dark:text-amber-200 shadow-lg" role="status">
+        <span className="basis-full lg:basis-auto lg:flex-1">
           ⚠️ {agentMissing ? 'The R710 agent is not running on this PC' : `The R710 agent on this PC is out of date (v${agentVersion}, server v${expected?.agentVersion})`}. Remote printing won&apos;t work. Install the POS app on this PC; it includes the agent.
         </span>
         {/* MBM-385: download, run it, then open this server in the POS app with no typing */}
