@@ -1187,6 +1187,13 @@ function QuickPettyCashModal({ businessId, onClose, onSuccess }: { businessId: s
   )
 }
 
+// Tab names for the phone tab menu (MBM-386)
+const TAB_LABELS: Record<string, string> = {
+  'overview': 'Overview', 'deposits': 'Deposits', 'payments': 'Payments', 'transactions': 'Transactions',
+  'transfers': '⇄ Transfers', 'loans': 'Loans', 'lent-out': 'Lent Out', 'loans-owed': 'Loans Owed',
+  'permissions': 'Permissions', 'auto-deposit-settings': '⚙ Auto-Deposit Settings', 'combo-requests': 'Combo Requests',
+}
+
 export default function ExpenseAccountDetailPage() {
   const { data: session, status } = useSession()
   const toast = useToastContext()
@@ -1239,6 +1246,8 @@ export default function ExpenseAccountDetailPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlOpenReceiptsPaymentId, accountId])
   const tabScrollRef = useRef<HTMLDivElement>(null)
+  // On a phone the tabs are a collapsible list (no sideways scrolling); closed by default
+  const [tabMenuOpen, setTabMenuOpen] = useState(false)
   const [tabScroll, setTabScroll] = useState({ canScrollLeft: false, canScrollRight: false })
   const [showDepositModal, setShowDepositModal] = useState(false)
   const [showTransferModal, setShowTransferModal] = useState(false)
@@ -1838,17 +1847,27 @@ const canCreatePayees = canChangeCategory // Only owners, managers, and admins c
             horizontal scrolling on mobile, which is unaffected. */}
         <div className="bg-white dark:bg-gray-800 rounded-lg shadow">
           <div className="relative border-b border-gray-200 dark:border-gray-700">
+          {/* Phone: the open tab's name; tap to list every tab */}
+          <button
+            type="button"
+            onClick={() => setTabMenuOpen(o => !o)}
+            aria-expanded={tabMenuOpen}
+            className="sm:hidden w-full flex items-center justify-between px-3 py-2.5 text-sm font-medium text-blue-600 dark:text-blue-400"
+          >
+            <span>{TAB_LABELS[activeTab] ?? 'Overview'}</span>
+            <span className="text-xs text-gray-500 dark:text-gray-400">{tabMenuOpen ? '▲ Close' : '▼ Change'}</span>
+          </button>
           {tabScroll.canScrollLeft && (
-            <div className="pointer-events-none absolute left-0 top-0 bottom-0 w-6 z-10 bg-gradient-to-r from-white dark:from-gray-800 to-transparent" />
+            <div className="hidden sm:block pointer-events-none absolute left-0 top-0 bottom-0 w-6 z-10 bg-gradient-to-r from-white dark:from-gray-800 to-transparent" />
           )}
           {tabScroll.canScrollRight && (
-            <div className="pointer-events-none absolute right-0 top-0 bottom-0 w-6 z-10 bg-gradient-to-l from-white dark:from-gray-800 to-transparent" />
+            <div className="hidden sm:block pointer-events-none absolute right-0 top-0 bottom-0 w-6 z-10 bg-gradient-to-l from-white dark:from-gray-800 to-transparent" />
           )}
-          <div ref={tabScrollRef} className="overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+          <div ref={tabScrollRef} className={`${tabMenuOpen ? 'border-t border-gray-200 dark:border-gray-700 sm:border-t-0' : 'hidden'} sm:block overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]`}>
             {/* w-max (not min-w-0) — a block-level flex nav otherwise stretches
                 to its overflow-x-auto parent's width and shrinks its buttons
                 to fit, clipping the last tab's label instead of scrolling. */}
-            <nav className="flex w-max -mb-px">
+            <nav onClick={() => setTabMenuOpen(false)} className="flex flex-col sm:flex-row w-full sm:w-max -mb-px [&>button]:text-left sm:[&>button]:text-center">
               <button
                 onClick={() => setActiveTab('overview')}
                 className={`px-3 sm:px-6 py-2 sm:py-3 text-xs sm:text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${

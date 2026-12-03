@@ -997,10 +997,8 @@ export function EditPaymentModal({
                       Reducing by ${adjustmentDifference.toFixed(2)}
                     </p>
                     <ul className="text-blue-700 dark:text-blue-300 space-y-0.5 text-xs list-disc list-inside">
-                      <li>Expense account will be credited ${adjustmentDifference.toFixed(2)}</li>
-                      {businessId && (
-                        <li>Business account will be credited ${adjustmentDifference.toFixed(2)}</li>
-                      )}
+                      <li>The ${adjustmentDifference.toFixed(2)} never left the account, so its balance goes up by ${adjustmentDifference.toFixed(2)}</li>
+                      <li>No deposit is recorded and the business account is not changed</li>
                     </ul>
                   </div>
                   <div>

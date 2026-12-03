@@ -3,8 +3,8 @@ import { prisma } from '@/lib/prisma'
 import { getEffectivePermissions } from '@/lib/permission-utils'
 import { getServerUser } from '@/lib/get-server-user'
 
-// Rejected, cancelled, queued and draft payments were never paid — left out of the list and Total Paid
-const NOT_PAID = ['REJECTED', 'CANCELLED', 'QUEUED', 'DRAFT']
+// Rejected, cancelled, queued, draft, reversed and pending-approval payments never went out — left out of the list and Total Paid
+const NOT_PAID = ['REJECTED', 'CANCELLED', 'QUEUED', 'DRAFT', 'REVERSED', 'PENDING_APPROVAL']
 
 /**
  * MBM-383: every payment to a payee (one you can pick on the page, or a combo), newest first, in
