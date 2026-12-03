@@ -11,5 +11,7 @@ contextBridge.exposeInMainWorld('pickerAPI', {
   removeServer: (id, pin) => ipcRenderer.invoke('servers:remove', { id, pin }),
   switchTo: (id) => ipcRenderer.invoke('servers:switchTo', id),
   getOpenContext: () => ipcRenderer.invoke('servers:getOpenContext'),
+  // MBM-385: a mbm-pos:// link while the server list is open
+  onAddServer: (cb) => ipcRenderer.on('picker:addServer', (_e, link) => cb(link)),
   getActiveServer: () => ipcRenderer.invoke('servers:getActive'),
 })

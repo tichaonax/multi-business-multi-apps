@@ -40,6 +40,13 @@ const PROBE_TIMEOUT_MS = 5000
 interface Expected { version: string; agentVersion: string | null; installerAvailable: boolean }
 interface Progress { phase: string; percent?: number; message: string }
 
+/** MBM-385: the POS app's own link: opens it with this server (and an enrolment code) filled in */
+export function posAppLink(code?: string): string {
+  const q = new URLSearchParams({ url: window.location.origin })
+  if (code) q.set('code', code)
+  return `mbm-pos://add-server?${q}`
+}
+
 async function probeAgent(): Promise<string | null | undefined> {
   try {
     const res = await fetch(`http://127.0.0.1:${AGENT_PORT}/probe?serverUrl=${encodeURIComponent(window.location.origin)}`, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) })
@@ -209,6 +216,11 @@ export function UpdateRequiredGate() {
         <span>
           ⚠️ {agentMissing ? 'The R710 agent is not running on this PC' : `The R710 agent on this PC is out of date (v${agentVersion}, server v${expected?.agentVersion})`}. Remote printing won&apos;t work. Install the POS app on this PC; it includes the agent.
         </span>
+        {/* MBM-385: download, run it, then open this server in the POS app with no typing */}
+        {expected?.installerAvailable && (
+          <a href="/api/public/electron/download" className="shrink-0 px-3 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Download the POS app</a>
+        )}
+        <a href={posAppLink()} className="shrink-0 text-xs underline" title="After installing: opens the POS app with this server filled in">Open in the POS app</a>
         <button onClick={() => setDismissed(true)} className="shrink-0 text-xs underline">Dismiss</button>
       </div>
     )

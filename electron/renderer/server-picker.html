@@ -551,7 +551,37 @@
       `
     }
     refreshServerList()
+    if (ctx && ctx.addServer) openFromLink(ctx.addServer)
   }
+
+  // MBM-385: a web page's "Open in the POS app": the form filled in from the
+  // link (Edit if this server is listed already); PIN, admin sign-in and the
+  // connection test are still asked for, as when typing it
+  function openFromLink(link) {
+    requestPinThen('add a server', async () => {
+      const servers = await window.pickerAPI.listServers()
+      const sameOrigin = (u) => { try { return new URL(u).origin === link.url } catch (_) { return false } }
+      const existing = servers.find((s) => sameOrigin(s.url))
+      if (existing) {
+        openEditForm(existing)
+      } else {
+        editingServerId = null
+        resetAddForm()
+        el('fLabel').value = new URL(link.url).hostname.split('.')[0]
+        el('fFullUrl').value = link.url
+        el('advField').classList.add('open')
+        el('formTitle').textContent = 'Add Server'
+        el('saveBtn').textContent = 'Save Server'
+        el('addForm').classList.add('open')
+        el('addServerToggle').classList.add('hidden')
+        bringFormIntoView()
+      }
+      if (link.code) el('fEnrolCode').value = link.code
+      el('testResult').innerHTML = `<div class="test-result pending">Filled in from ${escapeHtml(link.url)}${link.code ? ' with an enrolment code' : ''}. Enter the admin email and password, then Test Connection and Save.</div>`
+      requestAnimationFrame(() => el('fEmail').focus({ preventScroll: true }))
+    })
+  }
+  window.pickerAPI.onAddServer(openFromLink)
   init()
 </script>
 </body>

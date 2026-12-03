@@ -42,13 +42,47 @@ if (!app.requestSingleInstanceLock()) {
   app.exit(0)
 }
 // If a second launch is attempted, bring the existing window to the foreground.
-app.on('second-instance', () => {
+app.on('second-instance', (_event, argv) => {
+  // MBM-385: a mbm-pos:// link clicked while the app is running
+  const link = posLinkFrom(argv)
+  if (link) { openPosLink(link); return }
   const w = mainWindow || pickerWindow
   if (w) {
     if (w.isMinimized()) w.restore()
     w.focus()
   }
 })
+
+// ─── MBM-385: mbm-pos://add-server?url=<server>&code=<enrolment code> ───────
+// A web page's "Open in the POS app" button. Opens the server list with the
+// Add (or Edit, if that server is listed already) form filled in; the person
+// still enters the PIN and the admin sign-in and tests the connection, as
+// when typing it — the link only saves the typing.
+function posLinkFrom(argv) {
+  const arg = (argv || []).find((a) => typeof a === 'string' && a.toLowerCase().startsWith('mbm-pos://'))
+  if (!arg) return null
+  try {
+    const u = new URL(arg)
+    if (u.hostname !== 'add-server') return null
+    const server = new URL(u.searchParams.get('url') || '')
+    if (server.protocol !== 'https:' && server.protocol !== 'http:') return null
+    const code = (u.searchParams.get('code') || '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 40)
+    return { url: server.origin, code }
+  } catch (_) {
+    return null
+  }
+}
+function openPosLink(link) {
+  console.log(`[App] POS link: add server ${link.url}${link.code ? ' (with an enrolment code)' : ''}`)
+  if (pickerWindow && !pickerWindow.isDestroyed()) {
+    pickerWindow.webContents.send('picker:addServer', link)
+    if (pickerWindow.isMinimized()) pickerWindow.restore()
+    pickerWindow.focus()
+    return
+  }
+  pendingOpenContext = { addServer: link }
+  showPicker()
+}
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Suppress GPU hardware acceleration errors (common on headless/remote desktop environments)
@@ -912,8 +946,19 @@ app.whenReady().then(() => {
   // MBM-352: starting the POS app starts its bundled R710 agent.
   updater.ensureAgent()
 
+  // MBM-385: web pages' "Open in the POS app" (the installer registers it too)
+  try {
+    if (process.defaultApp) app.setAsDefaultProtocolClient('mbm-pos', process.execPath, [app.getAppPath()])
+    else app.setAsDefaultProtocolClient('mbm-pos')
+  } catch (e) {
+    console.warn('[App] Could not register mbm-pos:// links:', e && e.message)
+  }
+
+  const startLink = posLinkFrom(process.argv)
   const lastUsed = registry.getLastUsed()
-  if (lastUsed) {
+  if (startLink) {
+    openPosLink(startLink)
+  } else if (lastUsed) {
     openServer(lastUsed)
   } else {
     showPicker()

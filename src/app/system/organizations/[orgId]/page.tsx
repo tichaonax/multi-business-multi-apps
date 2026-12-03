@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { BackupJobStatus } from '@/components/system/backup-job-status'
+import { posAppLink } from '@/components/electron/update-required-gate'
 
 const input = 'w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-800 text-primary'
 type Tab = 'businesses' | 'admins' | 'licences' | 'devices' | 'backups'
@@ -239,7 +240,7 @@ function Devices({ base, report, active }: { base: string; report: Report; activ
   if (!data) return <p className="text-secondary">Loading…</p>
   return (
     <div className="space-y-4">
-      <p className="text-sm text-secondary">A POS till enrols into this organization once with a one-time code (POS app → servers → edit → enrolment code). Needed once there are two or more organizations: the till then signs in, scans cards and shows the customer display for this organization. R710 and workstation agents need no code — their pairing already belongs to this organization.</p>
+      <p className="text-sm text-secondary">A POS till enrols into this organization once with a one-time code: on the till, create the code here and click &quot;Open in the POS app on this PC&quot; (or type it in POS app → servers → edit → enrolment code). Needed once there are two or more organizations: the till then signs in, scans cards and shows the customer display for this organization. R710 and workstation agents need no code — their pairing already belongs to this organization.</p>
       {active && (
         <div className="card p-4 flex flex-wrap items-end gap-3">
           <label className="text-sm text-secondary">Device type
@@ -247,6 +248,8 @@ function Devices({ base, report, active }: { base: string; report: Report; activ
           </label>
           <button onClick={create} className="btn-primary">Create enrolment code (24 h)</button>
           {newCode && <div className="text-sm text-primary">Code: <span className="font-mono text-lg font-semibold">{newCode.code}</span> — shown once, valid until {when(newCode.expiresAt)}</div>}
+          {/* MBM-385: on the till itself, opens the POS app with this server and the code filled in */}
+          {newCode && <a href={posAppLink(newCode.code)} className="btn-secondary text-sm" title="Use this on the till: the POS app opens with this server and the code filled in">Open in the POS app on this PC</a>}
         </div>
       )}
       <h3 className="font-semibold text-primary">Enrolment codes</h3>
