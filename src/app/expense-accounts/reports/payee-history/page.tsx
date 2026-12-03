@@ -90,6 +90,12 @@ function fmt(n: number) {
   return n.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
 }
 
+// A payment made from the account is saved as SUBMITTED; a paid request as
+// PAID. Either way the payee was paid.
+function statusLabel(status: string) {
+  return status === 'SUBMITTED' || status === 'PAID' ? 'PAID' : status
+}
+
 function fmtDate(iso: string) {
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
@@ -282,14 +288,16 @@ export default function PayeePaymentHistoryPage() {
     const perms = getEffectivePermissions(session?.user)
     if (!perms.canViewExpenseReports) { router.push('/expense-accounts'); return }
     loadPayees()
-  }, [status, session])
+    // the user's id, not the session object: the session refreshes every 5 min
+    // (a new object), which re-picked the URL's payee and closed open groups
+  }, [status, session?.user?.id])
 
   // MBM-383: no payee picked = every payee's payments, newest first
   useEffect(() => {
     if (status !== 'authenticated') return
     setExpandedAccountIds(new Set())
     loadPayments()
-  }, [status, selectedPayee, dateRange, allTime])
+  }, [status, selectedPayee?.type, selectedPayee?.id, dateRange, allTime])
 
   const loadPayees = async () => {
     try {
@@ -380,7 +388,7 @@ export default function PayeePaymentHistoryPage() {
         p.category?.name || '',
         p.receiptNumber || '',
         p.expenseAccount?.accountName || '',
-        p.status,
+        statusLabel(p.status),
         (p.notes || '').replace(/,/g, ';'),
       ].join(',')
     )
@@ -403,7 +411,7 @@ export default function PayeePaymentHistoryPage() {
     (p.category?.name || '').toLowerCase().includes(q) ||
     (p.receiptNumber || '').toLowerCase().includes(q) ||
     (p.expenseAccount?.accountName || '').toLowerCase().includes(q) ||
-    p.status.toLowerCase().includes(q) ||
+    statusLabel(p.status).toLowerCase().includes(q) ||
     (p.notes || '').toLowerCase().includes(q) ||
     (p.createdBy?.name || '').toLowerCase().includes(q) ||
     (p.submittedBy?.name || '').toLowerCase().includes(q)
@@ -422,14 +430,15 @@ export default function PayeePaymentHistoryPage() {
   }
 
   function StatusBadge({ status }: { status: string }) {
+    const label = statusLabel(status)
     return (
       <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-        status === 'APPROVED' ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
+        label === 'PAID' || status === 'APPROVED' ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
         : status === 'SUBMITTED' ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'
         : status === 'REJECTED' ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'
         : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300'
       }`}>
-        {status}
+        {label}
       </span>
     )
   }
