@@ -905,7 +905,7 @@ export async function DELETE(
       })
 
       // Update expense account balance (not necessary for DRAFT, but good practice)
-      await updateExpenseAccountBalance(accountId)
+      await updateExpenseAccountBalanceTx(tx, accountId)
     })
 
     return NextResponse.json({
