@@ -12,7 +12,7 @@ const LABEL: Record<string, string> = {
 }
 
 export function BackupJobStatus({ progressId, label, kind = 'backup', onFinished }: {
-  progressId: string; label: string; kind?: 'backup' | 'restore'; onFinished?: () => void
+  progressId: string; label: string; kind?: 'backup' | 'restore'; onFinished?: (model: string) => void
 }) {
   const [p, setP] = useState<any>(null)
   useEffect(() => {
@@ -23,7 +23,7 @@ export function BackupJobStatus({ progressId, label, kind = 'backup', onFinished
       if (stop) return
       if (r?.progress) setP(r.progress)
       const m = r?.progress?.model
-      if (m === 'completed' || m === 'error' || m === 'cancelled') { onFinished?.(); return }
+      if (m === 'completed' || m === 'error' || m === 'cancelled') { onFinished?.(m); return }
       timer = setTimeout(poll, 1500)
     }
     poll()
@@ -32,7 +32,8 @@ export function BackupJobStatus({ progressId, label, kind = 'backup', onFinished
 
   const model: string = p?.model || 'starting'
   const finished = model === 'completed' || model === 'error' || model === 'cancelled'
-  const tables = p?.counts ? Object.keys(p.counts).length : 0
+  // MBM-387: a few extra sections (images, files) are counted too: never past the total
+  const tables = Math.min(p?.counts ? Object.keys(p.counts).length : 0, p?.totalTables ?? Infinity)
   const detail = finished ? '' : kind === 'backup'
     ? (p?.totalTables ? ` ${tables}/${p.totalTables} tables` : '')
     : (p?.total ? ` ${Object.values(p.counts || {}).reduce((n: number, c: any) => n + (c.processed || 0), 0)}/${p.total} records` : '')

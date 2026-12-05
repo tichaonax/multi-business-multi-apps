@@ -1672,6 +1672,12 @@ export function GlobalHeader({ title, showBreadcrumb = true }: GlobalHeaderProps
                     than the left-hand nav cluster — it used to sit right
                     before the breadcrumb there and crowd out the Home link
                     on narrower/busier headers. */}
+                {/* MBM-387: which organization's data this is (several can share a server) */}
+                {(session.user as any)?.organizationName && (
+                  <span className="hidden 2xl:flex items-center gap-1.5 rounded-full border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-900/30 px-2.5 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-200 shrink-0 max-w-[12rem] truncate" title="Organization">
+                    🏢 {(session.user as any).organizationName}
+                  </span>
+                )}
                 {activeServerLabel && (
                   <span className="hidden lg:flex items-center gap-1.5 rounded-full border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20 px-2.5 py-1 text-xs font-medium text-blue-700 dark:text-blue-300 shrink-0">
                     <span className="h-2 w-2 rounded-full bg-blue-500" />

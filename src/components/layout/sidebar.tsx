@@ -448,7 +448,12 @@ export function Sidebar() {
       <div className="p-3 xl:p-4 border-b border-gray-200 dark:border-gray-700">
         {/* "Business Hub" itself is already shown in the global header above —
             repeating it here just duplicated it and wasted vertical space. */}
-        <p className="text-xs xl:text-sm text-gray-500 dark:text-gray-400">Multi-Platform Management</p>
+        {/* MBM-387: the organization (several can share one server) */}
+        {(session?.user as any)?.organizationName ? (
+          <p className="text-xs xl:text-sm font-semibold text-emerald-700 dark:text-emerald-300 truncate" title="Organization">🏢 {(session?.user as any).organizationName}</p>
+        ) : (
+          <p className="text-xs xl:text-sm text-gray-500 dark:text-gray-400">Multi-Platform Management</p>
+        )}
         {currentBusiness && (
           <div className="mt-2 p-2 bg-gray-100 dark:bg-gray-800 rounded-lg">
             <p className="text-xs text-gray-500 dark:text-gray-400">Current Business:</p>

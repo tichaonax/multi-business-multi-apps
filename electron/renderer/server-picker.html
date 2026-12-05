@@ -239,7 +239,7 @@
           ${s.supportContact ? `<div class="server-meta">Support: ${escapeHtml(s.supportContact)}</div>` : ''}
         </div>
         <div class="row-actions">
-          <button class="btn-primary" data-connect="${s.id}" ${isActive ? 'disabled' : ''}>${isActive ? 'Connected' : 'Connect'}</button>
+          <button class="btn-primary" data-connect="${s.id}" ${isActive ? 'title="Open this server again (e.g. after enrolling this till)"' : ''}>${isActive ? 'Reopen' : 'Connect'}</button>
           <button class="btn-secondary" data-edit="${s.id}" title="Edit">Edit</button>
           <button class="btn-danger" data-remove="${s.id}" title="Remove">Remove</button>
         </div>
@@ -528,6 +528,16 @@
     }
 
     if (editingServerId) {
+      // MBM-387: the server this till is showing was enrolled (or its address
+      // or enrolment changed): open it again, so the new organization and key
+      // apply at once (the title bar then ends with the organization)
+      const wasOpen = editingServerId === activeServerId
+      if (wasOpen && (fields.enrolCode || fields.forgetEnrolment || result.entry.id !== editingServerId)) {
+        currentPin = null
+        editingServerId = null
+        await window.pickerAPI.switchTo(result.entry.id)
+        return
+      }
       // The id may have changed (an IP/URL edit re-derives it) — re-fetch
       // rather than assume, so the active-row highlight stays correct.
       const active = await window.pickerAPI.getActiveServer()

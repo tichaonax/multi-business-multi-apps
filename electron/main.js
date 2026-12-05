@@ -16,6 +16,7 @@
 
 const { app, BrowserWindow, screen, ipcMain, Menu, session: electronSession, shell } = require('electron')
 const path = require('path')
+const fs = require('fs') // MBM-387: backup downloads
 const scaleService = require('./scale-service')
 const registry = require('./server-registry')
 const { testConnection } = require('./connection-test')
@@ -152,6 +153,25 @@ function applyDeviceKey(session, serverEntry) {
   })
 }
 
+// MBM-387: /system's backup files (one or "Download all") go straight to the
+// Downloads folder, each under its own name, instead of a Save dialog per
+// file. Every other download keeps Electron's usual Save dialog.
+const backupDownloadSessions = new WeakSet()
+function saveBackupsWithoutAsking(session) {
+  if (backupDownloadSessions.has(session)) return
+  backupDownloadSessions.add(session)
+  session.on('will-download', (_event, item) => {
+    let isBackup = false
+    try { isBackup = new URL(item.getURL()).pathname === '/api/system/backup' } catch { /* not a URL */ }
+    if (!isBackup) return
+    const name = path.basename(item.getFilename() || 'backup.json.gz')
+    const dir = app.getPath('downloads')
+    let target = path.join(dir, name)
+    for (let n = 1; fs.existsSync(target); n++) target = path.join(dir, name.replace(/(\.json\.gz|\.[^.]+)?$/, ` (${n})$1`))
+    item.setSavePath(target)
+  })
+}
+
 // Exchanges the code for a key, through that server's own session (so its
 // pinned certificate applies). Returns { key, organization: { name } }.
 async function enrolTill({ url, certFingerprint, code, name }) {
@@ -213,6 +233,7 @@ async function openServer(serverEntry) {
   const serverSession = electronSession.fromPartition(partition, { cache: true })
   applyCertificateTrust(serverSession, serverEntry)
   applyDeviceKey(serverSession, serverEntry) // MBM-384
+  saveBackupsWithoutAsking(serverSession) // MBM-387
 
   activeServerId = serverEntry.id
   registry.setLastUsed(serverEntry.id)

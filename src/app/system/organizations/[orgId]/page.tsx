@@ -147,7 +147,7 @@ function Admins({ base, report }: { base: string; report: Report }) {
   const reset = async (a: any) => {
     const password = await ask({ title: 'Reset password', description: `New temporary password for ${a.name} (8+ characters; changed at next sign-in):`, confirmText: 'Reset password', validator: v => v.length >= 8 ? null : 'At least 8 characters' })
     if (!password) return
-    try { await call(`${base}/admins/${a.id}`, 'PATCH', { password }); report(true, `${a.name}'s password reset`) } catch (err: any) { report(false, err.message) }
+    try { await call(`${base}/admins/${a.id}`, 'PATCH', { password }); report(true, `${a.name}'s password reset`); load() } catch (err: any) { report(false, err.message) }
   }
 
   if (!admins) return <p className="text-secondary">Loading…</p>

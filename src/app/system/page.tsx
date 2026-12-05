@@ -4,7 +4,7 @@
  * MBM-384: organizations — the list, registering a new one, and (phase 5)
  * backing up everything.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { BackupJobStatus } from '@/components/system/backup-job-status'
 
@@ -14,6 +14,9 @@ interface Org {
   id: string; slug: string; name: string; databaseName: string; isActive: boolean; isDefault: boolean
   createdAt: string; userCount: number; licenceCount: number
 }
+
+// MBM-387: shows that something is running (registering, backing up)
+const Spinner = () => <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent align-[-2px]" aria-hidden />
 
 const input = 'w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-800 text-primary'
 
@@ -26,14 +29,39 @@ export default function OrganizationsPage() {
   const [saving, setSaving] = useState(false)
   const [result, setResult] = useState<{ ok: boolean; text: string; steps?: string[] } | null>(null)
   const [everything, setEverything] = useState<{ jobs: { name: string; progressId: string }[]; skipped: string[] } | null>(null)
+  // MBM-387: the button shows it's working until every job has finished; Download all once all are done
+  const [starting, setStarting] = useState(false)
+  const [finished, setFinished] = useState<Record<string, string>>({})
+  const [downloading, setDownloading] = useState(false)
+  const panel = useRef<HTMLDivElement>(null)
+  const running = starting || (!!everything && everything.jobs.some(j => !finished[j.progressId]))
+  const allDone = !!everything && everything.jobs.length > 0 && everything.jobs.every(j => finished[j.progressId] === 'completed')
+  useEffect(() => { if (everything) panel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [everything])
+  // One click, each file saved on its own (the POS app saves them to Downloads without asking)
+  const downloadAll = async () => {
+    if (!everything) return
+    setDownloading(true)
+    for (const j of everything.jobs) {
+      const a = document.createElement('a')
+      a.href = `/api/system/backup?download=${j.progressId}`
+      a.download = ''
+      document.body.appendChild(a); a.click(); a.remove()
+      await new Promise(r => setTimeout(r, 1200)) // one after another, so the browser doesn't drop any
+    }
+    setDownloading(false)
+  }
 
   // Phase 5: every switched-on organization, one after another, then the system database
   const backUpEverything = async () => {
     if (!confirm('Back up every organization (one file each, one after another) and the system database?')) return
-    const r = await fetch('/api/system/backup', { method: 'POST' })
-    const d = await r.json().catch(() => ({}))
-    if (!r.ok) return setError(d.error || `Failed (${r.status})`)
-    setEverything(d)
+    setStarting(true); setError('')
+    try {
+      const r = await fetch('/api/system/backup', { method: 'POST' })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) return setError(d.error || `Failed (${r.status})`)
+      setFinished({})
+      setEverything(d)
+    } finally { setStarting(false) }
   }
 
   const load = () => fetch('/api/system/organizations').then(async r => {
@@ -67,15 +95,22 @@ export default function OrganizationsPage() {
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold text-primary">Organizations</h1>
         <div className="flex gap-2">
-          <button onClick={backUpEverything} className="px-3 py-2 text-sm rounded border border-gray-300 dark:border-gray-600 text-primary">Back up everything</button>
+          <button onClick={backUpEverything} disabled={running} className="px-3 py-2 text-sm rounded border border-gray-300 dark:border-gray-600 text-primary disabled:opacity-70 inline-flex items-center gap-2">{running ? <><Spinner /> Backing up…</> : 'Back up everything'}</button>
           <button onClick={() => setShowForm(s => !s)} className="btn-primary">{showForm ? 'Close' : '+ Register organization'}</button>
         </div>
       </div>
 
       {everything && (
-        <div className="card p-4 space-y-1">
-          <h2 className="font-semibold text-primary">Back up everything</h2>
-          {everything.jobs.map(j => <BackupJobStatus key={j.progressId} progressId={j.progressId} label={j.name} />)}
+        <div ref={panel} className="card p-4 space-y-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold text-primary inline-flex items-center gap-2">{running && <Spinner />}Back up everything{running ? ': working, one after another…' : ''}</h2>
+            {allDone && (
+              <button onClick={downloadAll} disabled={downloading} className="btn-primary text-sm inline-flex items-center gap-2 disabled:opacity-70">
+                {downloading ? <><Spinner /> Downloading…</> : `Download all (${everything.jobs.length} files)`}
+              </button>
+            )}
+          </div>
+          {everything.jobs.map(j => <BackupJobStatus key={j.progressId} progressId={j.progressId} label={j.name} onFinished={m => setFinished(f => ({ ...f, [j.progressId]: m }))} />)}
           {everything.skipped.length > 0 && <p className="text-sm text-secondary">Switched off, not backed up: {everything.skipped.join(', ')}</p>}
         </div>
       )}
@@ -105,13 +140,14 @@ export default function OrganizationsPage() {
           <p className="text-sm text-secondary">Creates its own database (this takes a few minutes), its umbrella business and its first local admin. Then register its businesses and licence its modules.</p>
           <div className="grid sm:grid-cols-2 gap-3">
             <label className="text-sm text-secondary">Name<input className={input} value={form.name} onChange={set('name')} required /></label>
-            <label className="text-sm text-secondary">Short code (lower case, e.g. acme)<input className={input} value={form.slug} onChange={set('slug')} pattern="[a-z][a-z0-9-]{1,30}" required /></label>
+            <label className="text-sm text-secondary">Short code (lower case, e.g. acme)<input className={input} value={form.slug} onChange={set('slug')} pattern="[a-z][a-z0-9\-]{1,30}" title="Lower-case letters, digits and -, starting with a letter" required /></label>
             <label className="text-sm text-secondary">First local admin: name<input className={input} value={form.adminName} onChange={set('adminName')} required /></label>
             <label className="text-sm text-secondary">Email<input className={input} type="email" value={form.adminEmail} onChange={set('adminEmail')} required /></label>
             <label className="text-sm text-secondary">Username (optional)<input className={input} value={form.adminUsername} onChange={set('adminUsername')} /></label>
             <label className="text-sm text-secondary">Temporary password (8+ characters; changed at first sign-in)<input className={input} type="password" autoComplete="new-password" value={form.adminPassword} onChange={set('adminPassword')} minLength={8} required /></label>
           </div>
-          <button disabled={saving} className="btn-primary">{saving ? 'Registering… (a few minutes)' : 'Register'}</button>
+          <button disabled={saving} className="btn-primary inline-flex items-center gap-2 disabled:opacity-80">{saving ? <><Spinner /> Registering… (a few minutes)</> : 'Register'}</button>
+          {saving && <p className="text-sm text-secondary">Creating the database and its first admin. Keep this page open until it says it&apos;s done.</p>}
         </form>
       )}
 

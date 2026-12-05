@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { useSession } from 'next-auth/react'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { useBusinessPermissionsContext } from '@/contexts/business-permissions-context'
 import { PolicyAcknowledgmentModal } from './PolicyAcknowledgmentModal'
 import { invalidatePolicyOverdueCache } from '@/hooks/use-policy-overdue'
@@ -31,6 +31,12 @@ export function PolicyGuard({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null)
 
   const isExempt = EXEMPT_PATHS.some(p => pathname.startsWith(p))
+  // MBM-387: a temporary password is changed before anything else
+  const router = useRouter()
+  const mustChangePassword = !!(session?.user as any)?.mustChangePassword
+  useEffect(() => {
+    if (mustChangePassword && pathname !== '/auth/change-password') router.replace('/auth/change-password')
+  }, [mustChangePassword, pathname, router])
   // Managers are never blocked
   const isManager = isSystemAdmin || hasPermission('canManagePolicies')
 

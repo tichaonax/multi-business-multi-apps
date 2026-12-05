@@ -5,7 +5,7 @@ import bcrypt from 'bcryptjs'
 import { prisma } from './prisma'
 import { SessionUser } from './permission-utils'
 import { registerSession, isSessionAllowed, markSignedOut } from './user-sessions'
-import { organizationMode, fallbackOrganization } from './organizations'
+import { organizationMode, fallbackOrganization, findOrganization } from './organizations'
 import { currentOrganizationId, enterOrganizationForSignIn } from './organization-context'
 import { findSignInOrganization } from './user-directory'
 import { systemDb } from './system-db'
@@ -183,6 +183,8 @@ export const authOptions: NextAuthOptions = {
           name: user.name,
           role: user.role,
           organizationId,
+          // MBM-387: a temporary password (set by an administrator) must be changed first
+          mustChangePassword: !!(user as any).passwordResetRequired,
         } as any
       }
     })
@@ -201,6 +203,7 @@ export const authOptions: NextAuthOptions = {
         // MBM-384: server.ts reads these from the cookie on every request
         t.organizationId = (user as any).organizationId ?? null
         t.kind = (user as any).kind === 'SYSTEM_ADMIN' ? 'SYSTEM_ADMIN' : 'USER'
+        t.mustChangePassword = !!(user as any).mustChangePassword // MBM-387
 
         console.log('🔑 New session created:', t.sessionId, 'for user:', (user as any).email)
         // System administrators have no organization, so no Signed-in Users row
@@ -230,6 +233,12 @@ export const authOptions: NextAuthOptions = {
         s.loginTime = t.loginTime
         s.user.organizationId = t.organizationId ?? null
         s.user.kind = t.kind ?? 'USER'
+        s.user.mustChangePassword = !!t.mustChangePassword // MBM-387
+        // MBM-387: the header shows which organization this is (from the loaded list, no query)
+        if (s.user.kind !== 'SYSTEM_ADMIN' && organizationMode() !== 'legacy') {
+          const org = t.organizationId ? findOrganization(t.organizationId) : fallbackOrganization()
+          s.user.organizationName = org?.name ?? null
+        }
       }
       return session
     },
