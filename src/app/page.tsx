@@ -12,16 +12,20 @@ import { CardScanOverlay } from '@/components/clock-in/card-scan-overlay'
 import { SwitchBusinessModal } from '@/components/electron/switch-business-modal'
 import { getDefaultPagePath } from '@/lib/business-default-pages'
 import { LandingVersion } from '@/components/layout/about-mbm-modal' // MBM-381
+import { posAppLink } from '@/components/electron/update-required-gate'
+import { isMobileDevice } from '@/lib/workstation-agents/local-agent-sync'
 
 export default function HomePage() {
   const { data: session, status } = useSession()
   const router = useRouter()
   const { currentBusinessId, currentBusiness, loading: businessLoading } = useBusinessPermissionsContext()
   const [isElectron, setIsElectron] = useState(false)
+  const [isPcBrowser, setIsPcBrowser] = useState(false) // MBM-387
   const [showSwitchBusiness, setShowSwitchBusiness] = useState(false)
 
   useEffect(() => {
     if (window.electron?.isElectron) setIsElectron(true)
+    else if (!isMobileDevice()) setIsPcBrowser(true)
   }, [])
 
   // Keep a reference to the opened customer display window so we don't re-open it
@@ -152,6 +156,18 @@ export default function HomePage() {
               Sign In to Get Started
             </Link>
             <p className="text-xs text-gray-400 mt-3">Employees — scan your ID card to clock in</p>
+
+            {/* MBM-387: a PC web browser: the way to a till, right on the first page */}
+            {isPcBrowser && (
+              <div className="mt-5 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950 dark:border-amber-700 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
+                <p className="font-semibold">🖥️ Is this PC a till?</p>
+                <p className="mt-1 text-xs">Tills run the POS app (it includes the R710 agent for printing). Install it once, then open this server in it.</p>
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+                  <a href="/api/public/electron/download" className="px-4 py-2 rounded bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Download the POS app</a>
+                  <a href={posAppLink()} className="text-sm underline" title="After installing: opens the POS app with this server filled in">Open in the POS app</a>
+                </div>
+              </div>
+            )}
 
             {isElectron && (
               <div className="flex items-center justify-center gap-4 mt-4 text-sm">

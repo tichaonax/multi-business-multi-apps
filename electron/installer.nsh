@@ -56,6 +56,16 @@
   ClearErrors
 !macroend
 
+; MBM-387: the uninstaller must close the R710 agent too. Before 1.0.48 it
+; didn't: the agent kept running from resources\agent (the one file left
+; behind), so the web page still saw an agent and showed no "install the POS
+; app" warning.
+!macro customUnInit
+  nsExec::ExecToLog 'taskkill /F /IM "Multi-Business POS.exe"'
+  nsExec::ExecToLog 'taskkill /F /IM "r710-agent.exe"'
+  nsExec::ExecToLog 'taskkill /F /IM "tray_windows_release.exe"'
+!macroend
+
 ; Remove the task on a real uninstall only. An upgrade runs the old
 ; uninstaller first, and the new install sets the task up again.
 !macro customUnInstall
