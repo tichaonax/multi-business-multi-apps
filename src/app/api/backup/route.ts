@@ -6,6 +6,7 @@ import { validateBackupData } from '@/lib/restore-clean';
 import { getProgress } from '@/lib/backup-progress';
 import { decompressBackup, isGzipped } from '@/lib/backup-compression';
 import { parseJSONStream } from '@/lib/backup-stream-parse';
+import { BackupHasher, checkBackupSeal, UNSEALED_CONFIRMATION } from '@/lib/backup-seal';
 import { getServerUser } from '@/lib/get-server-user'
 import { isBusinessOwner } from '@/lib/permission-utils'
 import { startBackupJob, startRestoreJob, restoreRefusal, jobVisibleHere, type BackupActor } from '@/lib/backup-jobs'
@@ -115,6 +116,7 @@ export async function POST(request: NextRequest) {
 
     let backupData: any;
     let confirmBaseRestored = false;
+    let hasher: BackupHasher | null = null; // MBM-388: only a streamed upload can be checked against its seal
 
     // Streaming upload path (Increment 2 of the streaming backup/restore
     // fix): the client sends the raw file body directly instead of
@@ -131,7 +133,8 @@ export async function POST(request: NextRequest) {
         const nodeStream = Readable.fromWeb(request.body as any);
         const isCompressed = request.headers.get('x-restore-compressed') === 'true';
         const source = isCompressed ? nodeStream.pipe(createGunzip()) : nodeStream;
-        backupData = await parseJSONStream(source);
+        hasher = new BackupHasher();
+        backupData = await parseJSONStream(hasher.readFrom(source));
         console.log('[restore] Parsed backup via streaming upload', { isCompressed });
       } catch (error: any) {
         console.error('[restore] Streaming parse failed:', error);
@@ -191,7 +194,10 @@ export async function POST(request: NextRequest) {
     }
 
     // MBM-384: only this organization's own backups
-    const refusal = restoreRefusal(backupData, actorOf(user));
+    const refusal = restoreRefusal(backupData, actorOf(user), {
+      seal: checkBackupSeal(backupData, hasher),
+      unsealedConfirmed: (request.headers.get('x-restore-unsealed-confirm') || '').trim().toLowerCase() === UNSEALED_CONFIRMATION,
+    });
     if (refusal) return NextResponse.json(refusal, { status: 409 });
 
     // Incremental backup (Phase 5, MBM-294 §3.5): restoring it standalone

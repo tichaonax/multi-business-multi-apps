@@ -4,6 +4,8 @@
  *   x-restore-compressed: true      — a .json.gz file
  *   x-confirm-organization: <slug>  — must be this organization's slug (typed by the admin)
  *   x-restore-confirm-base: true    — an incremental backup's base was restored first
+ *   x-restore-unsealed-confirm: restore unsealed backup — MBM-388: an unsealed
+ *                                     backup into the default organization
  * → { progressId }; 409 when the file is from another organization, or an
  *   incremental backup needs confirming. Follow it with GET /api/system/backup?id=…
  */
@@ -16,6 +18,7 @@ import { runForOrganization } from '@/lib/organization-context'
 import { restoreRefusal, startRestoreJob } from '@/lib/backup-jobs'
 import { systemAdminAndOrganization } from '@/lib/system/organization-routes'
 import { systemActor } from '@/lib/system/system-backups'
+import { BackupHasher, checkBackupSeal, UNSEALED_CONFIRMATION } from '@/lib/backup-seal'
 
 export const runtime = 'nodejs'
 export const maxDuration = 300
@@ -30,10 +33,11 @@ export async function POST(req: NextRequest, { params }: Ctx) {
   }
 
   let backupData: any
+  const hasher = new BackupHasher() // MBM-388: re-computes the backup's checksum while reading it
   try {
     const nodeStream = Readable.fromWeb(req.body as any)
     const source = req.headers.get('x-restore-compressed') === 'true' ? nodeStream.pipe(createGunzip()) : nodeStream
-    backupData = await parseJSONStream(source)
+    backupData = await parseJSONStream(hasher.readFrom(source))
   } catch (err: any) {
     return NextResponse.json({ error: 'Could not read the backup file', details: err?.message }, { status: 400 })
   }
@@ -42,7 +46,10 @@ export async function POST(req: NextRequest, { params }: Ctx) {
 
   const actor = systemActor(admin)
   return runForOrganization(org.id, () => {
-    const refusal = restoreRefusal(backupData, actor)
+    const refusal = restoreRefusal(backupData, actor, {
+      seal: checkBackupSeal(backupData, hasher),
+      unsealedConfirmed: (req.headers.get('x-restore-unsealed-confirm') || '').trim().toLowerCase() === UNSEALED_CONFIRMATION,
+    })
     if (refusal) return NextResponse.json(refusal, { status: 409 })
     const incremental = backupData.metadata?.incremental
     const confirmBaseRestored = req.headers.get('x-restore-confirm-base') === 'true'

@@ -90,7 +90,9 @@ export async function decideRequest(req: IncomingMessage, path: string): Promise
   if (token?.kind === 'SYSTEM_ADMIN') {
     // After sign-in everyone lands on /auth/redirect, a business page: straight to /system instead
     if (path === '/auth/redirect') return { action: 'reply', status: 302, location: '/system' }
-    if (startsWithAny(path, SYSTEM_AREA)) return { action: 'continue', organizationId: null }
+    // MBM-387: and the public list (enrolling a till, app updates): the POS
+    // app enrols through its saved session, which may hold a system admin
+    if (startsWithAny(path, SYSTEM_AREA) || (isApi && startsWithAny(path, PUBLIC_API))) return { action: 'continue', organizationId: null }
     return refuse(403, 'System administrators manage organizations from /system', '/system')
   }
   // Everyone else: never /system

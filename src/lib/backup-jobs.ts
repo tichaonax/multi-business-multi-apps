@@ -26,6 +26,7 @@ import { currentOrganizationId } from '@/lib/organization-context'
 import { organizationMode, findOrganization, fallbackOrganization, listOrganizations, type OrganizationInfo } from '@/lib/organizations'
 import { writeSystemAudit, type AuditActorType } from '@/lib/system-db'
 import { restoreOrganizationFiles } from '@/lib/org-files'
+import { UNSEALED_CONFIRMATION, type SealCheck } from '@/lib/backup-seal'
 
 export const BACKUPS_DIR = path.join(process.cwd(), 'backups')
 /** The progress tag of the system database backup */
@@ -188,29 +189,54 @@ export function startBackupJob(options: BackupJobOptions, actor: BackupActor, pr
 /**
  * MBM-384: may this backup file be restored into the current organization?
  * Returns null when it may, else the reason (the refusal is audited).
+ *
+ * MBM-388: decided by the backup's seal (backup-seal.ts), not by the label
+ * in the file, which can be edited:
+ *  - sealed by this server: only into the organization it names;
+ *  - data changed after the backup was made: never;
+ *  - unsealed (made before MBM-388, on another server, or its label edited):
+ *    only into the default organization, and only once the administrator has
+ *    typed UNSEALED_CONFIRMATION (asked for with requiresUnsealedConfirmation).
  */
-export function restoreRefusal(backupData: any, actor: BackupActor): { error: string; code: string } | null {
+export function restoreRefusal(
+  backupData: any, actor: BackupActor, check: { seal: SealCheck; unsealedConfirmed: boolean },
+): { error: string; code: string; requiresUnsealedConfirmation?: boolean } | null {
   const org = currentOrganization()
   if (!org) return null
   const from = backupData?.metadata?.organization as { slug?: string; name?: string } | undefined
+  const def = listOrganizations().find(o => o.isDefault)
+  const { seal } = check
+  const otherOrganization = (slug: string, name?: string) => ({
+    code: 'BACKUP_FROM_OTHER_ORGANIZATION',
+    error: `This backup holds the data of ${name ?? slug} (${slug}). It can only be restored into that organization, not into ${org.name}.`,
+  })
   let refusal: { error: string; code: string } | null = null
-  if (from?.slug) {
-    if (from.slug !== org.slug) {
-      refusal = {
-        code: 'BACKUP_FROM_OTHER_ORGANIZATION',
-        error: `This backup holds the data of ${from.name ?? from.slug} (${from.slug}). It can only be restored into that organization, not into ${org.name}.`,
-      }
-    }
+  if (seal.state === 'broken') {
+    refusal = { code: 'BACKUP_CHANGED', error: `This backup was changed after it was made (${seal.reason}). It can't be restored.` }
+  } else if (seal.state === 'sealed') {
+    if (seal.slug !== org.slug) refusal = otherOrganization(seal.slug, from?.name)
   } else if (!org.isDefault) {
-    const def = listOrganizations().find(o => o.isDefault)
     refusal = {
-      code: 'BACKUP_FROM_OTHER_ORGANIZATION',
-      error: `This backup was made before organizations existed, so it holds ${def ? def.name : 'the default organization'}'s data. It can only be restored there, not into ${org.name}.`,
+      code: 'BACKUP_UNSEALED',
+      error: `This backup has no valid seal for ${org.name} (made before backups were sealed, on another server, or the file was edited), so nothing shows whose data it holds. It can't be restored into ${org.name}${def ? ` (only into ${def.name}, after confirming)` : ''}.`,
     }
+  } else if (from?.slug && from.slug !== org.slug) {
+    refusal = otherOrganization(from.slug, from.name)
+  } else if (!check.unsealedConfirmed) {
+    // Default organization, unsealed: ask first (a question, not a refusal: not audited)
+    return {
+      code: 'BACKUP_UNSEALED',
+      requiresUnsealedConfirmation: true,
+      error: `This backup has no valid seal (made before backups were sealed, on another server, or the file was edited), so the server can't prove it holds ${org.name}'s data. Only restore it if you know it is ${org.name}'s backup.`,
+    }
+  } else {
+    audit(actor, org, 'RESTORE', 'SUCCESS', 'unsealed-confirmed', {
+      note: `An unsealed backup was restored after typing "${UNSEALED_CONFIRMATION}"`, backupOrganization: from?.slug ?? null, backupTimestamp: backupData?.metadata?.timestamp ?? null,
+    })
   }
   if (refusal) {
     audit(actor, org, 'RESTORE', 'FAILURE', 'refused', {
-      error: refusal.error, backupOrganization: from?.slug ?? null, backupTimestamp: backupData?.metadata?.timestamp ?? null,
+      error: refusal.error, code: refusal.code, backupOrganization: from?.slug ?? null, backupTimestamp: backupData?.metadata?.timestamp ?? null,
     })
   }
   return refusal

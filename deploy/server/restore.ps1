@@ -44,6 +44,17 @@ if (-not (Test-Path $envFile)) { Halt "$envFile is missing: run 04-configure.ps1
 $m = Select-String -Path $envFile -Pattern '^\s*DATABASE_URL\s*=\s*(.*)$' | Select-Object -Last 1
 $url = ($m.Matches[0].Groups[1].Value.Trim().Trim('"').Trim("'") -split '\?')[0]
 $bin = Split-Path (Get-ChildItem 'C:\Program Files\PostgreSQL\*\bin\pg_restore.exe' | Sort-Object FullName -Descending | Select-Object -First 1).FullName
+# MBM-388: an organization's (or the system) dump only goes back into that same
+# database: the dump records the database it was made from. The main database
+# may be named differently on a new server, so main -> main is allowed.
+$target = if ($Database) { $Database } else { ([Uri]$url).AbsolutePath.Trim('/') }
+$source = ((& "$bin\pg_restore.exe" -l $Dump | Select-String -Pattern '^;\s+dbname:\s*(\S+)' | Select-Object -First 1).Matches.Groups[1].Value)
+if (-not $source) { Halt "can't read which database $(Split-Path $Dump -Leaf) was made from (pg_restore -l)" }
+$special = { param($n) $n -match '^mbm_org_' -or $n -match '_system$' }
+if ($source -ne $target -and ((& $special $source) -or (& $special $target))) {
+  Halt "$(Split-Path $Dump -Leaf) was made from the database $source; it can only be restored into $source, not into $target. Nothing was changed."
+}
+Ok "made from $source; restoring into $target"
 if ($Database) {
   # MBM-384: another database on the same server (the system database, an organization's)
   if ($Database -notmatch '^[a-z0-9_]{1,63}$') { Halt "-Database: lower-case letters, digits and _ only" }

@@ -8,6 +8,8 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useSession, signOut } from 'next-auth/react'
+// MBM-387: the app's own confirm/prompt dialogs (window.prompt does nothing in the POS app)
+import ConfirmProvider from '@/components/ui/confirm-modal'
 
 export default function SystemLayout({ children }: { children: React.ReactNode }) {
   const path = usePathname() || ''
@@ -29,7 +31,7 @@ export default function SystemLayout({ children }: { children: React.ReactNode }
           </button>
         </div>
       </header>
-      <div className="max-w-6xl mx-auto px-4 py-6">{children}</div>
+      <div className="max-w-6xl mx-auto px-4 py-6"><ConfirmProvider>{children}</ConfirmProvider></div>
     </div>
   )
 }

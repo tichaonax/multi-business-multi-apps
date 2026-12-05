@@ -11,6 +11,7 @@
  */
 
 import { PrismaClient } from '@prisma/client'
+import { makeBackupSeal } from '@/lib/backup-seal'
 import crypto from 'crypto'
 import os from 'os'
 import fs from 'fs'
@@ -2178,7 +2179,9 @@ export async function writeCleanBackupStream(
     },
     checksums: { ...metadata.checksums, streamedData: dataChecksum },
     formatVersion: 2,
-    orgFiles: { count: filesWritten, bytes: fileBytes } // MBM-384 5b
+    orgFiles: { count: filesWritten, bytes: fileBytes }, // MBM-384 5b
+    // MBM-388: restorable only into this organization (see backup-seal.ts)
+    ...(options?.organization ? { seal: makeBackupSeal(options.organization.slug, dataChecksum) } : {}),
   }
   // Written directly to the gzip stream (not via write()) since the hash
   // is already finalized above and metadata is deliberately excluded from it.

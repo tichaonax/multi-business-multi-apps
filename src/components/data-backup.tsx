@@ -2,7 +2,8 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { useConfirm, useAlert } from '@/components/ui/confirm-modal'
+import { useConfirm, useAlert, usePrompt } from '@/components/ui/confirm-modal'
+import { UNSEALED_CONFIRMATION as UNSEALED_PHRASE } from '@/lib/backup-seal-phrase' // MBM-388
 import { useToastContext } from '@/components/ui/toast'
 import { Button } from '@/components/ui/button';
 import {
@@ -174,6 +175,7 @@ export function DataBackup({ canRestore = true }: DataBackupProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const confirm = useConfirm()
   const customAlert = useAlert()
+  const askText = usePrompt()
   const toast = useToastContext()
   // MBM-334: the whole app is locked while any of these run; only Stop works
   const validateAbortRef = useRef<AbortController | null>(null);
@@ -598,9 +600,28 @@ export function DataBackup({ canRestore = true }: DataBackupProps) {
       // apply it until the admin confirms its base full backup was already
       // restored, since an incremental restored on its own would leave
       // images older than its watermark missing.
-      if (response.status === 409) {
+      // MBM-388: an unsealed backup (default organization only) is asked about
+      // first, then the incremental question; each answer re-sends the file.
+      const answers: Record<string, string> = {};
+      for (let round = 0; round < 2 && response.status === 409; round++) {
         const gate = await response.json().catch(() => null);
-        // MBM-384: a backup from another organization is refused outright
+        if (gate?.requiresUnsealedConfirmation) {
+          const typed = await askText({
+            title: 'Unsealed backup',
+            description: `${gate.error} Type "${UNSEALED_PHRASE}" to restore it.`,
+            placeholder: UNSEALED_PHRASE,
+            confirmText: 'Restore',
+            validator: v => v.trim().toLowerCase() === UNSEALED_PHRASE ? null : `Type "${UNSEALED_PHRASE}"`,
+          });
+          if (typed === null) {
+            setLoading(false);
+            return;
+          }
+          answers['x-restore-unsealed-confirm'] = typed;
+          response = await fetch(endpoint, { method: 'POST', headers: { ...baseHeaders, ...answers }, body: restoreFile });
+          continue;
+        }
+        // MBM-384: a backup from another organization (or changed) is refused outright
         if (!gate?.requiresBaseConfirmation) throw new Error(gate?.error || 'Restore refused');
         if (gate?.requiresBaseConfirmation) {
           const baseWhen = gate.incremental?.baseBackupTimestamp
@@ -616,9 +637,10 @@ export function DataBackup({ canRestore = true }: DataBackupProps) {
             setLoading(false);
             return;
           }
+          answers['x-restore-confirm-base'] = 'true';
           response = await fetch(endpoint, {
             method: 'POST',
-            headers: { ...baseHeaders, 'x-restore-confirm-base': 'true' },
+            headers: { ...baseHeaders, ...answers },
             body: restoreFile,
           });
         }

@@ -10,6 +10,9 @@ import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { BackupJobStatus } from '@/components/system/backup-job-status'
 import { posAppLink } from '@/components/electron/update-required-gate'
+// MBM-387: window.prompt() does nothing in the POS app (Electron); the app's own dialog does
+import { usePrompt } from '@/components/ui/confirm-modal'
+import { UNSEALED_CONFIRMATION } from '@/lib/backup-seal-phrase' // MBM-388
 
 const input = 'w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-800 text-primary'
 type Tab = 'businesses' | 'admins' | 'licences' | 'devices' | 'backups'
@@ -132,6 +135,7 @@ function Admins({ base, report }: { base: string; report: Report }) {
   const [admins, setAdmins] = useState<any[] | null>(null)
   const [form, setForm] = useState({ name: '', email: '', username: '', password: '' })
   const [busy, setBusy] = useState(false)
+  const ask = usePrompt()
   const load = useCallback(() => call(`${base}/admins`).then(d => setAdmins(d.admins)).catch(e => report(false, e.message)), [base, report])
   useEffect(() => { load() }, [load])
 
@@ -141,7 +145,7 @@ function Admins({ base, report }: { base: string; report: Report }) {
     catch (err: any) { report(false, err.message) } finally { setBusy(false) }
   }
   const reset = async (a: any) => {
-    const password = prompt(`New temporary password for ${a.name} (8+ characters; changed at next sign-in):`)
+    const password = await ask({ title: 'Reset password', description: `New temporary password for ${a.name} (8+ characters; changed at next sign-in):`, confirmText: 'Reset password', validator: v => v.length >= 8 ? null : 'At least 8 characters' })
     if (!password) return
     try { await call(`${base}/admins/${a.id}`, 'PATCH', { password }); report(true, `${a.name}'s password reset`) } catch (err: any) { report(false, err.message) }
   }
@@ -176,17 +180,18 @@ function Admins({ base, report }: { base: string; report: Report }) {
 
 function Licences({ base, report }: { base: string; report: Report }) {
   const [data, setData] = useState<{ modules: any[]; graceDays: number } | null>(null)
+  const ask = usePrompt()
   const load = useCallback(() => call(`${base}/licences`).then(setData).catch(e => report(false, e.message)), [base, report])
   useEffect(() => { load() }, [load])
 
   const change = async (m: any, status: string) => {
     let expiresAt: string | null = m.licence?.expiresAt ?? null
     if (status === 'TRIAL') {
-      const days = prompt(`Trial of ${m.name}: how many days?`, '30')
+      const days = await ask({ title: `Trial of ${m.name}`, description: 'How many days?', defaultValue: '30', inputType: 'number', validator: v => Number(v) > 0 ? null : 'Enter a number of days' })
       if (!days) return
       expiresAt = new Date(Date.now() + Number(days) * 86_400_000).toISOString()
     } else if (status === 'ACTIVE') {
-      const until = prompt(`${m.name}: licensed until (YYYY-MM-DD), or leave empty for no end date`, '')
+      const until = await ask({ title: m.name, description: 'Licensed until (YYYY-MM-DD), or leave empty for no end date', placeholder: 'YYYY-MM-DD', validator: v => !v || /^\d{4}-\d{2}-\d{2}$/.test(v) ? null : 'Use YYYY-MM-DD, or leave empty' })
       if (until === null) return
       expiresAt = until ? new Date(`${until}T23:59:59`).toISOString() : null
     } else if (!confirm(status === 'NONE' ? `Remove ${m.name}? It switches off at once (data kept).` : `Suspend ${m.name}? It keeps working for ${data?.graceDays} days with a warning, then switches off (data kept).`)) return
@@ -283,6 +288,7 @@ function Backups({ base, report, org }: { base: string; report: Report; org: any
   const [file, setFile] = useState<File | null>(null)
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
+  const ask = usePrompt()
 
   const backUp = async () => {
     try { const d = await call(`${base}/backup`, 'POST'); setBackups(b => [d.progressId, ...b]) } catch (e: any) { report(false, e.message) }
@@ -290,20 +296,29 @@ function Backups({ base, report, org }: { base: string; report: Report; org: any
   const restore = async () => {
     if (!file) return
     setBusy(true)
-    const send = (confirmBase: boolean) => fetch(`${base}/restore`, {
+    const answers: Record<string, string> = {}
+    const send = () => fetch(`${base}/restore`, {
       method: 'POST', body: file,
       headers: {
         'x-restore-compressed': String(file.name.endsWith('.gz')),
         'x-confirm-organization': typed,
-        ...(confirmBase ? { 'x-restore-confirm-base': 'true' } : {}),
+        ...answers,
       },
     })
     try {
-      let r = await send(false)
+      let r = await send()
       let d = await r.json().catch(() => ({}))
-      if (r.status === 409 && d.requiresBaseConfirmation) {
-        if (!confirm(`This backup only holds images added since ${new Date(d.incremental.since).toLocaleString()}. Restore it only on top of its full backup. Continue?`)) return
-        r = await send(true)
+      // MBM-388: an unsealed backup (default organization only) first, then an incremental one
+      for (let round = 0; round < 2 && r.status === 409; round++) {
+        if (d.requiresUnsealedConfirmation) {
+          const t = await ask({ title: 'Unsealed backup', description: `${d.error} Type "${UNSEALED_CONFIRMATION}" to restore it.`, placeholder: UNSEALED_CONFIRMATION, confirmText: 'Restore', validator: v => v.trim().toLowerCase() === UNSEALED_CONFIRMATION ? null : `Type "${UNSEALED_CONFIRMATION}"` })
+          if (t === null) return
+          answers['x-restore-unsealed-confirm'] = t
+        } else if (d.requiresBaseConfirmation) {
+          if (!confirm(`This backup only holds images added since ${new Date(d.incremental.since).toLocaleString()}. Restore it only on top of its full backup. Continue?`)) return
+          answers['x-restore-confirm-base'] = 'true'
+        } else break
+        r = await send()
         d = await r.json().catch(() => ({}))
       }
       if (!r.ok) throw new Error(d.error || `Failed (${r.status})`)
