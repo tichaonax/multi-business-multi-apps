@@ -62,7 +62,10 @@ function isLoopbackHost(str) {
 // to try both protocols against a loopback host (see its own comment).
 function buildUrl({ host, fullUrlOverride, scheme }) {
   if (fullUrlOverride && fullUrlOverride.trim()) {
-    return fullUrlOverride.trim().replace(/\/+$/, '')
+    let u = fullUrlOverride.trim().replace(/\/+$/, '')
+    // MBM-387: a bare name (mbm-dev1.tailXXXX.ts.net) means https on 8080
+    if (!/^[a-z]+:\/\//i.test(u)) u = /:\d+$/.test(u) ? `https://${u}` : `https://${u}:8080`
+    return u
   }
   const trimmedHost = String(host || '').trim()
   const resolvedScheme = scheme || (isLoopbackHost(trimmedHost) ? 'http' : 'https')

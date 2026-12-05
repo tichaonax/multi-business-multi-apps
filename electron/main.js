@@ -581,7 +581,7 @@ function handleServerLoadFailure(serverEntry, message) {
     failure: {
       id: serverEntry.id,
       label: serverEntry.label,
-      host: serverEntry.host || serverEntry.url,
+      host: serverEntry.url || serverEntry.host, // MBM-387: the address it really uses (a DNS name), not an old IP
       message,
       supportContact: serverEntry.supportContact || null,
     },

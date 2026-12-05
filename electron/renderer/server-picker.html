@@ -122,10 +122,10 @@
     </label>
     <div id="hostError" class="field-error hidden">Enter a valid IP address, or "localhost" for a local server.</div>
 
-    <span class="advanced-toggle" id="advToggle">Advanced: use a full URL instead</span>
+    <span class="advanced-toggle" id="advToggle">Use the server's name (DNS) or a full URL instead</span>
     <div id="advField" class="advanced-field">
-      <label>Full URL (overrides the IP above)</label>
-      <input type="text" id="fFullUrl" placeholder="https://myserver.example.com:9443" />
+      <label>Server name or full URL (used instead of the IP above)</label>
+      <input type="text" id="fFullUrl" placeholder="https://mbm-server.tailXXXX.ts.net:8080" />
     </div>
 
     <label>Admin Email (used once, to verify — never stored)</label>
@@ -234,7 +234,7 @@
       row.style.marginBottom = '10px'
       row.innerHTML = `
         <div class="server-info">
-          <div class="server-name">${escapeHtml(s.label)} (${escapeHtml(s.host || s.url)})</div>
+          <div class="server-name">${escapeHtml(s.label)} (${escapeHtml((() => { try { return new URL(s.url).hostname } catch (_) { return s.host || s.url } })())})</div>
           ${s.organizationName ? `<div class="server-meta">Organization: ${escapeHtml(s.organizationName)}${s.deviceName ? ` · ${escapeHtml(s.deviceName)}` : ''}</div>` : ''}
           ${s.supportContact ? `<div class="server-meta">Support: ${escapeHtml(s.supportContact)}</div>` : ''}
         </div>
@@ -365,7 +365,11 @@
     editingServerId = s.id
     resetAddForm()
     el('fLabel').value = s.label || ''
-    if (s.host) {
+    // MBM-387: the IP field only when the server's address IS that IP (or
+    // localhost). A server reached by name (Tailscale DNS, for its
+    // certificate) shows that full URL, never an old IP kept beside it.
+    const byHost = !!s.host && (() => { try { return new URL(s.url).hostname.toLowerCase() === s.host.trim().toLowerCase() } catch (_) { return false } })()
+    if (byHost) {
       el('fHost').value = s.host
       applyLocalhostMode(s.host.trim().toLowerCase() === 'localhost')
     } else {
@@ -501,7 +505,8 @@
     const fields = {
       pin: currentPin,
       label: el('fLabel').value.trim() || el('fHost').value.trim(),
-      host: el('fHost').value.trim(),
+      // MBM-387: a full URL replaces the IP; don't keep a stale IP beside it
+      host: el('fFullUrl').value.trim() ? '' : el('fHost').value.trim(),
       url: lastPassedTest.url,
       supportContact: el('fSupport').value.trim(),
       certFingerprint: lastPassedTest.certFingerprint,
@@ -564,6 +569,11 @@
       const existing = servers.find((s) => sameOrigin(s.url))
       if (existing) {
         openEditForm(existing)
+        // MBM-387: the link's address (the DNS name), not an IP saved before
+        el('fHost').value = ''
+        applyLocalhostMode(false)
+        el('fFullUrl').value = link.url
+        el('advField').classList.add('open')
       } else {
         editingServerId = null
         resetAddForm()
