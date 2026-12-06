@@ -95,5 +95,7 @@ Afterwards an HXI admin creates the system administrator in the app.
 
 After `npm run build` and a restart of the `multibusinesssyncservice.exe`
 service, the log showed the upgrade line: HXI, 32 licences, 18 users,
-`organizations: 1 (single)`. Next: an HXI admin creates the system
-administrator from the dashboard note.
+`organizations: 1 (single)`. An HXI admin then created the system
+administrator from the dashboard note (audit: `SYSTEM_ADMIN_CREATE`) and
+signed in with it to `/system`. Every step prod will go through has been done
+on the workstation.
