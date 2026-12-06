@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 /**
  * MBM-384: create the overall system administrator (or reset their password).
+ * MBM-389: the FIRST one is normally created in the app (an admin of the default
+ * organization: dashboard note → /admin/system-administrator); this script stays
+ * for later ones and for a forgotten password (--reset).
  * Run it yourself — it asks for the password and never prints it:
  *   node scripts/create-system-admin.js            → new system administrator
  *   node scripts/create-system-admin.js --reset    → new password for an existing one

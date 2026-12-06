@@ -1,5 +1,10 @@
 #Requires -RunAsAdministrator
 <#
+  MBM-389: NOT NEEDED ANY MORE for the upgrade: the server does this itself at
+  its first start after the release (server.ts), and the system administrator
+  is created in the app (an admin's dashboard note). Kept for -VerifyOnly and
+  as a fallback.
+
   MBM-384: the ONE-TIME step that makes this server's database the default
   organization (HXI), so more organizations can be registered from /system.
   Run it after a release with organizations is installed (install-release.ps1

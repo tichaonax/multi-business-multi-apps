@@ -26,7 +26,7 @@ import { startFarmMotionScheduler } from './src/lib/farm-control/camera-events-p
 import { startOverdueLoanScheduler } from './src/lib/loans/overdue-loan-scheduler'
 import { startRestaurantExpenseReminderScheduler } from './src/lib/restaurant-expense-reminder-scheduler'
 import { startBackgroundJobs } from './src/lib/background-jobs'
-import { loadOrganizations, startOrganizationRefresh, listOrganizations } from './src/lib/organizations'
+import { loadOrganizations, startOrganizationRefresh, listOrganizations, systemDatabaseReady, type OrganizationMode } from './src/lib/organizations'
 import { runWithRequestOrganization } from './src/lib/organization-context'
 import { decideRequest } from './src/lib/request-organization'
 import { sendOrganizationFile } from './src/lib/org-files'
@@ -132,7 +132,8 @@ const handle = app.getRequestHandler()
 async function loadOrganizationsAtStart(): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     try {
-      const mode = await loadOrganizations()
+      let mode = await loadOrganizations()
+      if (mode === 'legacy' && systemDatabaseReady()) mode = await adoptDefaultOrganizationAtStart()
       console.log(`[Server] organizations: ${mode === 'legacy' ? 'none yet — one database, as before' : `${listOrganizations().length} (${mode})`}`)
       startOrganizationRefresh()
       return
@@ -141,6 +142,27 @@ async function loadOrganizationsAtStart(): Promise<void> {
       await new Promise(r => setTimeout(r, 5000))
     }
   }
+}
+
+// MBM-389: the upgrade to organizations needs no step on the server. The
+// release's migrations create an empty system database; the first start after
+// that makes today's database the default organization (HXI): every module
+// licensed, every user in the sign-in directory, nothing in it changed. Once
+// only — an organization then exists. If it fails the server runs as before
+// (one database) and tries again at the next start.
+async function adoptDefaultOrganizationAtStart(): Promise<OrganizationMode> {
+  try {
+    const { adoptDefaultOrganization } = await import('./src/lib/system/default-organization')
+    const r = await adoptDefaultOrganization({ name: 'HXI', slug: 'hxi', actorEmail: 'server start (MBM-389 upgrade)' })
+    console.log(`[Server] upgrade: this database is now the organization ${r.organization.name} (${r.organization.slug}); ${r.licences} module licences; ${r.directory.synced} users can sign in${r.directory.conflicts.length ? `; ${r.directory.conflicts.length} sign-in conflicts: ${r.directory.conflicts.join('; ')}` : ''}`)
+  } catch (err: any) {
+    const mode = await loadOrganizations()
+    console.error(mode === 'legacy'
+      ? '[Server] upgrade: could not set up the default organization (running as before; tried again at the next start):'
+      : '[Server] upgrade: the default organization was created, but a later step failed (users still sign in; their directory entries are rebuilt when users change):', err?.message || err)
+    return mode
+  }
+  return loadOrganizations()
 }
 
 Promise.all([app.prepare(), loadOrganizationsAtStart()]).then(() => {

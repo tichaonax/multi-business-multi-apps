@@ -21,12 +21,16 @@ export async function adoptDefaultOrganization(opts: { name: string; slug: strin
   if (!url) throw new Error('DATABASE_URL is not set')
   const databaseName = decodeURIComponent(new URL(url).pathname.slice(1))
 
-  const db = systemDb()
-  const org = await db.organizations.create({
-    data: { slug: opts.slug, name: opts.name, databaseName, isDefault: true, isActive: true, createdBy: opts.actorEmail },
-  })
-  await db.organizationLicenses.createMany({
-    data: LICENSABLE_MODULES.map(m => ({ organizationId: org.id, moduleKey: m.key, status: 'ACTIVE', issuedBy: opts.actorEmail, notes: 'Default organization: every module, perpetual' })),
+  // MBM-389: together or not at all (also run at server start: a half-made
+  // organization would not be retried, and missing licences hide modules)
+  const org = await systemDb().$transaction(async tx => {
+    const o = await tx.organizations.create({
+      data: { slug: opts.slug, name: opts.name, databaseName, isDefault: true, isActive: true, createdBy: opts.actorEmail },
+    })
+    await tx.organizationLicenses.createMany({
+      data: LICENSABLE_MODULES.map(m => ({ organizationId: o.id, moduleKey: m.key, status: 'ACTIVE', issuedBy: opts.actorEmail, notes: 'Default organization: every module, perpetual' })),
+    })
+    return o
   })
   await loadOrganizations()
   const directory = await syncDirectoryForOrganization(org.id, () =>

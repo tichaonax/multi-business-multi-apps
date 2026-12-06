@@ -21,6 +21,7 @@ import { LaybyAlertsWidget } from '@/components/laybys/layby-alerts-widget'
 import { LowBalanceAlert } from '@/components/expense-account/low-balance-alert'
 import { R710AlertsWidget } from '@/components/r710/r710-alerts-widget'
 import { WorkstationAgentStatusWidget } from '@/components/workstation-agents/workstation-agent-status-widget'
+import { FirstSystemAdminNote } from '@/components/system/first-system-admin-note'
 import { CashPositionCards, type CashPositionData } from '@/components/cash-position/cash-position-cards'
 import { BusinessBalanceDisplay } from '@/components/business/business-balance-display'
 import { LoanBreakdownCard } from '@/components/business/loan-breakdown-card'
@@ -572,6 +573,9 @@ function DashboardContent() {
             further down with the other alert widgets, since this is
             specifically about "is anything even working right now" and
             should be visible without scrolling. */}
+        {/* MBM-389: after the upgrade, an admin creates the system administrator here */}
+        <FirstSystemAdminNote isAdmin={isSystemAdmin(currentUser)} />
+
         <WorkstationAgentStatusWidget />
 
         {/* MBM-287: same Cash Position card row as the Cash Bucket page —

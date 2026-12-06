@@ -47,6 +47,11 @@ export function fallbackOrganization(): OrganizationInfo | null {
   return organizationMode() === 'single' ? state().organizations[0] : null
 }
 
+/** MBM-389: the system database was read (it exists and has its tables), even if it lists no organization */
+export function systemDatabaseReady(): boolean {
+  return state().status === 'loaded'
+}
+
 export function listOrganizations(): OrganizationInfo[] {
   return [...state().organizations]
 }
