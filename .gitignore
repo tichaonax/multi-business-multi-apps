@@ -26,6 +26,7 @@ electron/dist-alt/
 
 # next.js
 /.next/
+/.next-sandbox/
 /out/
 
 # production

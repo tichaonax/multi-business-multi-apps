@@ -1,5 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // A second (test) server started from this folder sets NEXT_DIST_DIR (e.g.
+  // .next-sandbox) so its dev compile can't overwrite .next, which the
+  // workstation's own service serves (that left it with no CSS/JS: 400s).
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   typedRoutes: false,
   // Enable instrumentation hook for background services
   experimental: {
