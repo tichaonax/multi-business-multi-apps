@@ -17,7 +17,7 @@ export async function GET() {
   try {
     const db = systemDb()
     const [organizations, users, licences] = await Promise.all([
-      db.organizations.findMany({ orderBy: { createdAt: 'asc' } }),
+      db.organizations.findMany({ orderBy: { createdAt: 'asc' }, omit: { backupSealKey: true } }), // MBM-393: never to a browser
       db.userDirectory.groupBy({ by: ['organizationId'], _count: { _all: true } }),
       db.organizationLicenses.groupBy({ by: ['organizationId'], _count: { _all: true } }),
     ])

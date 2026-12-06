@@ -16,6 +16,7 @@
  * written to the system audit trail.
  */
 import fs from 'fs'
+import os from 'os'
 import path from 'path'
 import { prisma } from '@/lib/prisma'
 import { writeCleanBackupStream } from '@/lib/backup-clean'
@@ -26,7 +27,12 @@ import { currentOrganizationId } from '@/lib/organization-context'
 import { organizationMode, findOrganization, fallbackOrganization, listOrganizations, type OrganizationInfo } from '@/lib/organizations'
 import { writeSystemAudit, type AuditActorType } from '@/lib/system-db'
 import { restoreOrganizationFiles } from '@/lib/org-files'
-import { UNSEALED_CONFIRMATION, type SealCheck } from '@/lib/backup-seal'
+import { UNSEALED_CONFIRMATION, organizationSealKey, type SealCheck } from '@/lib/backup-seal'
+
+/** MBM-393: this server's name, safe for a file name */
+export function serverNameForFiles(): string {
+  return os.hostname().replace(/[^A-Za-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'server'
+}
 
 export const BACKUPS_DIR = path.join(process.cwd(), 'backups')
 /** The progress tag of the system database backup */
@@ -99,7 +105,11 @@ export function startBackupJob(options: BackupJobOptions, actor: BackupActor, pr
     : since
       ? `${backupType}-incremental`
       : backupType
-  const filename = `MultiBusinessSyncService-backup_${org ? `${org.slug}_` : ''}${type}_${timestamp}.json.gz`
+  // MBM-393: organization, type, server and time in the name (restore reads the
+  // file's metadata and seal, never its name). No organizations: as before.
+  const filename = org
+    ? `MBM-backup_${org.slug}_${type}_${serverNameForFiles()}_${timestamp}.json.gz`
+    : `MultiBusinessSyncService-backup_${type}_${timestamp}.json.gz`
   const dir = org ? path.join(BACKUPS_DIR, org.slug) : BACKUPS_DIR
   const outputPath = path.join(dir, filename)
 
@@ -118,13 +128,17 @@ export function startBackupJob(options: BackupJobOptions, actor: BackupActor, pr
     try {
       await fs.promises.mkdir(dir, { recursive: true })
       updateProgress(id, { model: 'creating' })
+      // MBM-393: sealed with the organization's own key
+      const sealKey = org ? await organizationSealKey(org.slug) : null
+      if (org && !sealKey) console.warn(`[backup] ${org.slug} has no backup seal key: this backup is not sealed`)
       const result = await writeCleanBackupStream(
         prisma as any, // the routed client (the current organization's database)
         {
           backupType, includeDemoData, includeDeviceData, businessId,
           includeAuditLogs, auditLogLimit, createdBy, since,
           baseBackupTimestamp, baseSourceNodeId,
-          ...(org ? { organization: { id: org.id, slug: org.slug, name: org.name } } : {}),
+          ...(org ? { organization: { id: org.id, slug: org.slug, name: org.name, databaseName: org.databaseName } } : {}),
+          ...(sealKey ? { sealKey } : {}),
         },
         outputPath,
         (p) => {

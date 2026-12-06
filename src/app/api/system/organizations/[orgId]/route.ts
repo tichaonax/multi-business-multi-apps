@@ -30,7 +30,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     return NextResponse.json({ error: 'The default organization can\'t be switched off' }, { status: 409 })
   }
   try {
-    const updated = await systemDb().organizations.update({ where: { id: org.id }, data })
+    const updated = await systemDb().organizations.update({ where: { id: org.id }, data, omit: { backupSealKey: true } }) // MBM-393: never to a browser
     await loadOrganizations()
     await auditFor(admin, org.id)({
       action: 'ORGANIZATION_UPDATE', targetType: 'organization', targetId: org.id, outcome: 'SUCCESS',

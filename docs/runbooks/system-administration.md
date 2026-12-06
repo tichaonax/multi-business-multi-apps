@@ -52,12 +52,17 @@ Open `/system` → the organization.
     new code. People already signed in keep working until they sign out.
 - **Backups:**
   - **Back up <name> now**: the organization's own database; the file is
-    sealed to that organization.
+    sealed to that organization and named
+    `MBM-backup_<organization>_<type>_<server>_<date-time>.json.gz` (MBM-393).
   - **Restore into <name>**: a backup sealed for this organization only. A
     backup from another organization, or changed after it was made, is refused.
-    An unsealed backup (made before MBM-388, or on another server) goes only
-    into the default organization, after typing `restore unsealed backup`
-    (audited).
+    - Since MBM-393 the seal uses the organization's own key (system database,
+      `organizations.backupSealKey`), so it is valid on any server running the
+      same organization, such as SRV1 after `restore-set.ps1`. A same-named
+      organization set up separately elsewhere has a different key, so it is refused.
+    - An unsealed backup (made before MBM-388, a pre-MBM-393 backup brought from
+      another server, or one with an unknown key) goes only into the default
+      organization, after typing `restore unsealed backup` (audited).
 
 On the `/system` front page:
 

@@ -6,6 +6,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server'
 import fs from 'fs'
+import { Readable } from 'stream'
 import { requireSystemAdmin, systemErrorResponse } from '@/lib/system/system-auth'
 import { backUpEverything, systemJobProgress } from '@/lib/system/system-backups'
 
@@ -21,9 +22,11 @@ export async function GET(req: NextRequest) {
     if (!p || p.model !== 'completed' || !p.filePath || !p.filename) {
       return NextResponse.json({ error: 'Backup not found or not ready yet' }, { status: 404 })
     }
-    const file = await fs.promises.readFile(p.filePath)
-    return new NextResponse(file, {
-      headers: { 'Content-Type': 'application/gzip', 'Content-Disposition': `attachment; filename="${p.filename}"` },
+    // MBM-393: streamed, with its size (not held whole in memory)
+    const stat = await fs.promises.stat(p.filePath)
+    const body = Readable.toWeb(fs.createReadStream(p.filePath)) as unknown as ReadableStream
+    return new NextResponse(body, {
+      headers: { 'Content-Type': 'application/gzip', 'Content-Length': String(stat.size), 'Content-Disposition': `attachment; filename="${p.filename}"` },
     })
   }
   const id = url.searchParams.get('id')

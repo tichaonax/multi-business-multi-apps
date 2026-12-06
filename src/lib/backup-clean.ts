@@ -38,7 +38,8 @@ export interface BackupMetadata {
 
   // MBM-384: the organization whose data this is (absent = made before
   // organizations existed, i.e. the default organization's data)
-  organization?: { id: string; slug: string; name: string }
+  // MBM-393: databaseName, the database it was taken from (shown on restore)
+  organization?: { id: string; slug: string; name: string; databaseName?: string }
 
   // Backup creation metadata
   timestamp: string
@@ -255,7 +256,9 @@ export async function createCleanBackup(
      * pass, since the streaming writer computes both from the real output. */
     skipImageBuffers?: boolean
     /** MBM-384: recorded in the metadata; restore refuses it elsewhere */
-    organization?: { id: string; slug: string; name: string }
+    organization?: { id: string; slug: string; name: string; databaseName?: string }
+    /** MBM-393: the organization's backup seal key; used for the seal, never written to the file */
+    sealKey?: string
   } = {}
 ): Promise<BackupData> {
   const {
@@ -2181,7 +2184,8 @@ export async function writeCleanBackupStream(
     formatVersion: 2,
     orgFiles: { count: filesWritten, bytes: fileBytes }, // MBM-384 5b
     // MBM-388: restorable only into this organization (see backup-seal.ts)
-    ...(options?.organization ? { seal: makeBackupSeal(options.organization.slug, dataChecksum) } : {}),
+    // MBM-393: sealed with the organization's own key (restores on any server running it)
+    ...(options?.organization && options.sealKey ? { seal: makeBackupSeal(options.organization.slug, dataChecksum, options.sealKey) } : {}),
   }
   // Written directly to the gzip stream (not via write()) since the hash
   // is already finalized above and metadata is deliberately excluded from it.

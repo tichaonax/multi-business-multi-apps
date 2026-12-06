@@ -33,6 +33,10 @@ model Organizations {
   /// The organization today's data became (HXI). While it is the only
   /// organization, devices not yet enrolled are treated as belonging to it.
   isDefault      Boolean                @default(false)
+  /// MBM-393: seals this organization's backups. Moves with the system
+  /// database (restore-set), so its backups restore on any server running the
+  /// same organization. Never sent to a browser.
+  backupSealKey  String                 @default(dbgenerated("replace((gen_random_uuid())::text || (gen_random_uuid())::text, '-'::text, ''::text)"))
   createdBy      String?
   createdAt      DateTime               @default(now())
   updatedAt      DateTime               @updatedAt

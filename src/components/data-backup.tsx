@@ -88,6 +88,36 @@ interface DataBackupProps {
   canRestore?: boolean;
 }
 
+/**
+ * MBM-393: a backup file's metadata, read in the browser (nothing uploaded).
+ * Streamed backups end with `,"metadata":{…}}`, so the file is unzipped
+ * locally and only its last 256 KB is kept. Older files (metadata first, or
+ * plain JSON) give null: the restore still checks them on the server.
+ */
+async function readBackupMetadataLocally(file: File): Promise<any | null> {
+  try {
+    let stream: ReadableStream<Uint8Array> = file.stream()
+    if (file.name.endsWith('.gz')) stream = stream.pipeThrough(new DecompressionStream('gzip') as any)
+    const reader = stream.pipeThrough(new TextDecoderStream() as any).getReader() as ReadableStreamDefaultReader<string>
+    const KEEP = 256 * 1024
+    const tail: string[] = []
+    let tailLength = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      tail.push(value)
+      tailLength += value.length
+      while (tail.length > 1 && tailLength - tail[0].length >= KEEP) tailLength -= tail.shift()!.length
+    }
+    const text = tail.join('').trimEnd()
+    const at = text.lastIndexOf(',"metadata":')
+    if (at < 0 || !text.endsWith('}')) return null
+    return JSON.parse(text.slice(at + ',"metadata":'.length, -1))
+  } catch {
+    return null
+  }
+}
+
 function RestoreProgressLog({
   entries,
   currentModel,
@@ -181,6 +211,53 @@ export function DataBackup({ canRestore = true }: DataBackupProps) {
   const validateAbortRef = useRef<AbortController | null>(null);
   const [stopping, setStopping] = useState(false);
   const [startingOp, setStartingOp] = useState<'backup' | 'restore'>('backup');
+  // MBM-393: which organization, database and server this page backs up / restores into
+  const [backupContext, setBackupContext] = useState<{ organization: { name: string; slug: string } | null; databaseName: string | null; server: string } | null>(null);
+  // MBM-393: whose data the chosen restore file holds (from its metadata)
+  const [restoreFileInfo, setRestoreFileInfo] = useState<{ organization: { name?: string; slug?: string; databaseName?: string } | null; server: string | null; timestamp: string | null } | null>(null);
+  // MBM-393: the finished backup's download, so a slow line shows as slow, not stuck
+  const [downloadBytes, setDownloadBytes] = useState<{ received: number; total: number; startedAt: number } | null>(null);
+
+  useEffect(() => {
+    fetch('/api/backup/context', { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (d) setBackupContext(d) })
+      .catch(() => { /* the screens work without it */ })
+  }, []);
+
+  useEffect(() => {
+    setRestoreFileInfo(null)
+    if (!restoreFile) return
+    let cancelled = false
+    // Read here in the browser, not uploaded: the metadata is at the END of
+    // the file, so the server would need the whole upload (slow to a remote server)
+    readBackupMetadataLocally(restoreFile)
+      .then(m => {
+        if (cancelled || !m) return
+        setRestoreFileInfo({ organization: m.organization ?? null, server: m.sourceHostname ?? null, timestamp: m.timestamp ?? null })
+      })
+      .catch(() => { /* the restore itself still checks the file */ })
+    return () => { cancelled = true }
+  }, [restoreFile]);
+
+  const contextText = backupContext
+    ? [
+        backupContext.organization ? `Organization: ${backupContext.organization.name} (${backupContext.organization.slug})` : null,
+        backupContext.databaseName ? `database ${backupContext.databaseName}` : null,
+        `server ${backupContext.server}`,
+      ].filter(Boolean).join(' · ')
+    : null;
+  const fileOrgText = restoreFileInfo
+    ? [
+        restoreFileInfo.organization?.slug ? `Organization: ${restoreFileInfo.organization.name ?? restoreFileInfo.organization.slug} (${restoreFileInfo.organization.slug})` : backupContext?.organization ? 'No organization recorded (made before organizations: the default organization\'s data)' : null,
+        restoreFileInfo.organization?.databaseName ? `database ${restoreFileInfo.organization.databaseName}` : null,
+        restoreFileInfo.server ? `server ${restoreFileInfo.server}` : null,
+        restoreFileInfo.timestamp ? new Date(restoreFileInfo.timestamp).toLocaleString() : null,
+      ].filter(Boolean).join(' · ')
+    : null;
+  // Another organization's file: the server refuses it; say so before anyone starts
+  const restoreOrgMismatch = !!(backupContext?.organization && restoreFileInfo?.organization?.slug && restoreFileInfo.organization.slug !== backupContext.organization.slug);
+  const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`;
   const busyOperation: 'backup' | 'restore' | 'validate' | null =
     validating ? 'validate'
     : (backupProgressId || downloadingBackupFile) ? 'backup'
@@ -423,7 +500,23 @@ export function DataBackup({ canRestore = true }: DataBackupProps) {
             setDownloadingBackupFile(true);
             try {
               const dlRes = await fetch(`/api/backup?download=${encodeURIComponent(backupProgressId)}`);
-              const blob = await dlRes.blob();
+              if (!dlRes.ok || !dlRes.body) throw new Error(`The download failed (${dlRes.status})`);
+              // MBM-393: read it in pieces, counting, so the screen shows MB and speed
+              const total = Number(dlRes.headers.get('content-length')) || Number(data?.progress?.sizeBytes) || 0;
+              const startedAt = Date.now();
+              setDownloadBytes({ received: 0, total, startedAt });
+              const reader = dlRes.body.getReader();
+              const parts: Uint8Array[] = [];
+              let received = 0;
+              let shownAt = 0;
+              for (;;) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                parts.push(value);
+                received += value.length;
+                if (Date.now() - shownAt > 500) { shownAt = Date.now(); setDownloadBytes({ received, total, startedAt }); }
+              }
+              const blob = new Blob(parts as BlobPart[], { type: 'application/gzip' });
               const url = window.URL.createObjectURL(blob);
               const a = document.createElement('a');
               a.href = url;
@@ -432,7 +525,11 @@ export function DataBackup({ canRestore = true }: DataBackupProps) {
               a.click();
               window.URL.revokeObjectURL(url);
               document.body.removeChild(a);
+            } catch (dlError: any) {
+              // The backup itself is safe on the server; only the copy to this PC failed
+              toast.error(`The backup was made, but downloading it failed: ${dlError?.message || 'connection lost'}. It is kept on the server (${data?.progress?.filename || 'backups folder'}).`);
             } finally {
+              setDownloadBytes(null);
               setDownloadingBackupFile(false);
               setBackupProgress(data?.progress ?? null);
               setBackupProgressId(null);
@@ -968,7 +1065,33 @@ export function DataBackup({ canRestore = true }: DataBackupProps) {
                 The app is locked until this finishes. Please don&apos;t close or reload this tab.
               </p>
             </div>
-            {busyModel && !['starting', 'creating', 'restoring'].includes(busyModel) && (
+            {/* MBM-393: whose data this is */}
+            {contextText && (
+              <div className="rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 text-left space-y-1">
+                <p><span className="font-semibold">{busyOperation === 'restore' ? 'Restoring into:' : busyOperation === 'validate' ? 'Checking against:' : 'Backing up:'}</span> {contextText}</p>
+                {busyOperation !== 'backup' && fileOrgText && <p><span className="font-semibold">File:</span> {fileOrgText}</p>}
+              </div>
+            )}
+            {downloadingBackupFile && downloadBytes && (
+              <div className="space-y-1">
+                <p className="text-xs font-mono text-slate-600 dark:text-slate-300">
+                  {mb(downloadBytes.received)}{downloadBytes.total ? ` / ${mb(downloadBytes.total)}` : ''}
+                  {(() => {
+                    const secs = (Date.now() - downloadBytes.startedAt) / 1000
+                    const rate = secs > 2 ? downloadBytes.received / secs : 0
+                    if (!rate) return ''
+                    const left = downloadBytes.total > downloadBytes.received ? Math.round((downloadBytes.total - downloadBytes.received) / rate / 60) : 0
+                    return ` · ${(rate / 1024).toFixed(0)} KB/s${downloadBytes.total ? ` · ${left < 1 ? 'under a minute' : `about ${left} min`} left` : ''}`
+                  })()}
+                </p>
+                {downloadBytes.total > 0 && (
+                  <div className="w-full h-2 rounded bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                    <div className="h-2 bg-blue-600 transition-all" style={{ width: `${Math.min(100, Math.round(100 * downloadBytes.received / downloadBytes.total))}%` }} />
+                  </div>
+                )}
+              </div>
+            )}
+            {busyModel && !['starting', 'creating', 'restoring'].includes(busyModel) && !(downloadingBackupFile && downloadBytes) && (
               <p className="text-xs font-mono text-slate-600 dark:text-slate-300">
                 {busyModel}{busyCounts?.total ? ` — ${busyCounts.processed ?? 0}/${busyCounts.total}` : ''}
               </p>
@@ -1009,6 +1132,11 @@ export function DataBackup({ canRestore = true }: DataBackupProps) {
             Create a backup of your database for safekeeping or migration purposes.
             Choose the type of data to include in your backup.
           </p>
+          {contextText && (
+            <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">
+              <span className="font-semibold">Backs up:</span> {contextText}
+            </p>
+          )}
         </div>
 
         {/* Backup Type Selection */}
@@ -1338,6 +1466,11 @@ export function DataBackup({ canRestore = true }: DataBackupProps) {
               </div>
             </div>
           </div>
+          {contextText && (
+            <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">
+              <span className="font-semibold">Restores into:</span> {contextText}
+            </p>
+          )}
         </div>
 
         {/* File Upload */}
@@ -1372,6 +1505,16 @@ export function DataBackup({ canRestore = true }: DataBackupProps) {
                 <p className="text-sm text-green-700 dark:text-green-300">
                   {restoreFile.name} ({(restoreFile.size / 1024).toFixed(1)} KB)
                 </p>
+                {fileOrgText && (
+                  <p className="text-sm text-slate-700 dark:text-slate-300">
+                    <span className="font-semibold">This file:</span> {fileOrgText}
+                  </p>
+                )}
+                {restoreOrgMismatch && (
+                  <p className="text-sm font-medium text-red-700 dark:text-red-400">
+                    This file holds {restoreFileInfo?.organization?.name ?? restoreFileInfo?.organization?.slug}&apos;s data. It can only be restored into that organization, not into {backupContext?.organization?.name}.
+                  </p>
+                )}
                 <div className="flex flex-wrap justify-center gap-2 mt-4">
                   <Button
                     variant="outline"

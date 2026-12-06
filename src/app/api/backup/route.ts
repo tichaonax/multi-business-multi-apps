@@ -55,10 +55,14 @@ export async function GET(request: NextRequest) {
       if (!jobVisibleHere(progress) || progress.model !== 'completed' || !progress.filePath) {
         return NextResponse.json({ error: 'Backup not found or not ready yet' }, { status: 404 });
       }
-      const fileBuffer = await fs.promises.readFile(progress.filePath);
-      return new NextResponse(fileBuffer, {
+      // MBM-393: streamed, with its size, so the browser can show MB progress
+      // (and the server doesn't hold the whole file in memory)
+      const stat = await fs.promises.stat(progress.filePath);
+      const body = Readable.toWeb(fs.createReadStream(progress.filePath)) as unknown as ReadableStream;
+      return new NextResponse(body, {
         headers: {
           'Content-Type': 'application/gzip',
+          'Content-Length': String(stat.size),
           'Content-Disposition': `attachment; filename="${progress.filename}"`,
         },
       });
@@ -195,7 +199,7 @@ export async function POST(request: NextRequest) {
 
     // MBM-384: only this organization's own backups
     const refusal = restoreRefusal(backupData, actorOf(user), {
-      seal: checkBackupSeal(backupData, hasher),
+      seal: await checkBackupSeal(backupData, hasher),
       unsealedConfirmed: (request.headers.get('x-restore-unsealed-confirm') || '').trim().toLowerCase() === UNSEALED_CONFIRMATION,
     });
     if (refusal) return NextResponse.json(refusal, { status: 409 });

@@ -45,9 +45,10 @@ export async function POST(req: NextRequest, { params }: Ctx) {
   if (!validation.valid) return NextResponse.json({ error: 'Not a valid backup file', details: validation.errors }, { status: 400 })
 
   const actor = systemActor(admin)
+  const seal = await checkBackupSeal(backupData, hasher)
   return runForOrganization(org.id, () => {
     const refusal = restoreRefusal(backupData, actor, {
-      seal: checkBackupSeal(backupData, hasher),
+      seal,
       unsealedConfirmed: (req.headers.get('x-restore-unsealed-confirm') || '').trim().toLowerCase() === UNSEALED_CONFIRMATION,
     })
     if (refusal) return NextResponse.json(refusal, { status: 409 })

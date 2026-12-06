@@ -12422,13 +12422,19 @@ As soon as you start a backup, a restore or a validation, a dark screen covers t
 ### Creating a Backup
 
 1. Go to **Admin → Data Management**.
-2. Select a **Backup Type** (see [Backup Types](#backup-types) below).
-3. Set any options (include business data, include audit logs, include/exclude demo businesses).
-4. Click **Create Backup**.
-5. A **live progress log** appears showing each table as it's written, the same style as a restore's progress display (see [Restore Progress & Warnings](#restore-progress--warnings)).
-6. Once every table finishes, the file downloads automatically as `MultiBusinessSyncService-backup_<type>_<timestamp>.json.gz`.
+2. Check the **Backs up:** line under the heading. It names the organization, its database and the server, for example `Organization: HXI (hxi) · database multi_business_db · server USERABO-JM67FK6`.
+3. Select a **Backup Type** (see [Backup Types](#backup-types) below).
+4. Set any options (include business data, include audit logs, include/exclude demo businesses).
+5. Click **Create Backup**.
+6. A **live progress log** appears showing each table as it's written, the same style as a restore's progress display (see [Restore Progress & Warnings](#restore-progress--warnings)). The locked window shows the same organization line.
+7. Once every table finishes, the file downloads. The window shows the MB received, the speed and the time left: on a slow line this can take a while, and the backup is already safe on the server.
+   - With organizations, the file is named `MBM-backup_<organization>_<type>_<server>_<date-time>.json.gz`, for example `MBM-backup_hxi_full_USERABO-JM67FK6_2026-12-06T20-22-29.json.gz`.
+   - Without organizations it stays `MultiBusinessSyncService-backup_<type>_<timestamp>.json.gz`.
+   - The server also keeps a copy under `backups\<organization>\`.
 
 Store the file in a safe location — cloud storage, an external drive, or a second server.
+
+**Restoring on another server.** A backup restores into the same organization on any server running it, for example HXI's backup from prod onto SRV1 after the organization was moved there with `restore-set.ps1`. The backup carries a seal made with the organization's own key, which moves with the system database. It never restores into another organization, even one with the same name set up separately on a different server. Renaming the file changes nothing: the restore reads what's inside it. When you choose a file to restore, the screen shows whose data it holds next to the organization you are restoring into, and warns before you start if they differ.
 
 ---
 

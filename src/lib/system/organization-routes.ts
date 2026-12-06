@@ -6,7 +6,7 @@ import { NextResponse } from 'next/server'
 import { systemDb, writeSystemAudit, type AuditEntry } from '@/lib/system-db'
 import { requireSystemAdmin, type SystemAdminActor } from './system-auth'
 
-type Org = NonNullable<Awaited<ReturnType<ReturnType<typeof systemDb>['organizations']['findUnique']>>>
+type Org = Omit<NonNullable<Awaited<ReturnType<ReturnType<typeof systemDb>['organizations']['findUnique']>>>, 'backupSealKey'>
 
 export async function systemAdminAndOrganization(
   params: Promise<{ orgId: string }>,
@@ -15,7 +15,7 @@ export async function systemAdminAndOrganization(
   const auth = await requireSystemAdmin()
   if ('response' in auth) return auth
   const { orgId } = await params
-  const org = await systemDb().organizations.findUnique({ where: { id: orgId } })
+  const org = await systemDb().organizations.findUnique({ where: { id: orgId }, omit: { backupSealKey: true } }) // MBM-393: never to a browser
   if (!org) return { response: NextResponse.json({ error: 'Organization not found' }, { status: 404 }) }
   if (opts.mustBeActive && !org.isActive) {
     return { response: NextResponse.json({ error: `${org.name} is switched off; switch it on first` }, { status: 409 }) }
