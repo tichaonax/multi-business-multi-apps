@@ -204,6 +204,8 @@ export async function POST(req: NextRequest) {
 
   } catch (error) {
     console.error('Error creating multi-business user:', error)
+    // MBM-392: the email / username belongs to another organization (sign-in directory)
+    if ((error as any)?.code === 'DIRECTORY_CONFLICT') return NextResponse.json({ error: (error as Error).message, code: 'DIRECTORY_CONFLICT' }, { status: 409 })
     return NextResponse.json(
       { error: 'Failed to create user' },
       { status: 500 }

@@ -408,6 +408,8 @@ export async function PATCH(
 
   } catch (error) {
     console.error('Error updating user:', error)
+    // MBM-392: the email / username belongs to another organization (sign-in directory)
+    if ((error as any)?.code === 'DIRECTORY_CONFLICT') return NextResponse.json({ error: (error as Error).message, code: 'DIRECTORY_CONFLICT' }, { status: 409 })
     return NextResponse.json(
       { error: 'Failed to update user' },
       { status: 500 }

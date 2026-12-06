@@ -7,6 +7,7 @@
 // Unticking is always allowed.
 import { useCallback, useEffect, useState } from 'react'
 import { useToastContext } from '@/components/ui/toast'
+import { useOrganizationLicences } from '@/hooks/use-organization-licences'
 
 interface LinkInfo {
   id: string
@@ -29,6 +30,7 @@ interface Props {
 
 export function FarmCameraPermissionGroup({ userId, permissions, values, onToggle, title = 'Farm Cameras' }: Props) {
   const toast = useToastContext()
+  const { pathLicensed } = useOrganizationLicences() // MBM-392: hidden without the camera licence
   const [info, setInfo] = useState<LinkInfo | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -91,6 +93,8 @@ export function FarmCameraPermissionGroup({ userId, permissions, values, onToggl
   const when = (d: string | null) => (d ? new Date(d).toLocaleString() : '')
 
   let panel: React.ReactNode
+  if (!pathLicensed('/api/admin/farm-control')) return null
+
   if (!userId) {
     panel = <p>Save the user first, then create their Farm Control id under Edit user (or Admin → Farm Cameras → Users).</p>
   } else if (error === 'forbidden') {
