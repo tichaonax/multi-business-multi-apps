@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { BackupJobStatus } from '@/components/system/backup-job-status'
+import type { MigrationStatus } from '@/lib/migration-status'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,6 +24,7 @@ const input = 'w-full px-3 py-2 border border-gray-300 dark:border-gray-600 roun
 export default function OrganizationsPage() {
   const [orgs, setOrgs] = useState<Org[] | null>(null)
   const [mode, setMode] = useState('')
+  const [migrations, setMigrations] = useState<MigrationStatus | null>(null)
   const [error, setError] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({ name: '', slug: '', adminName: '', adminEmail: '', adminUsername: '', adminPassword: '' })
@@ -67,7 +69,7 @@ export default function OrganizationsPage() {
   const load = () => fetch('/api/system/organizations').then(async r => {
     const d = await r.json()
     if (!r.ok) throw new Error(d.error || 'Could not load')
-    setOrgs(d.organizations); setMode(d.mode)
+    setOrgs(d.organizations); setMode(d.mode); setMigrations(d.migrations ?? null)
   }).catch(e => setError(e.message))
   useEffect(() => { load() }, [])
 
@@ -115,6 +117,17 @@ export default function OrganizationsPage() {
         </div>
       )}
 
+      {migrations && !migrations.upToDate && (
+        <div className="p-3 rounded border border-red-300 bg-red-50 dark:bg-red-900/20 text-sm text-red-800 dark:text-red-200 space-y-1">
+          <div className="font-semibold">Some databases are missing updates (checked when the server started, {new Date(migrations.checkedAt).toLocaleString()})</div>
+          {migrations.error && <div>The check could not run: {migrations.error}</div>}
+          {migrations.databases.filter(d => d.missing || d.error).map(d => (
+            <div key={d.database}>• {d.database} ({d.name}): {d.error ? d.error : `${d.missing} of ${d.total} updates behind`}</div>
+          ))}
+          {migrations.catchUp && <div>The server tried to catch up at start: {migrations.catchUp.ok ? 'it ran, but the above is still behind' : 'it failed'}. The server log has the details.</div>}
+          <div>Screens using a database that is behind may fail. Deploy the release again, or call for help; there is nothing to run here.</div>
+        </div>
+      )}
       {mode === 'legacy' && (
         <div className="p-3 rounded border border-amber-300 bg-amber-50 dark:bg-amber-900/20 text-sm text-primary">
           No organizations yet: MBM runs as one database. Today&apos;s data becomes the default organization (HXI) through the migration; new organizations can be registered after that.

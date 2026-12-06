@@ -9,6 +9,7 @@ import { systemDb, writeSystemAudit } from '@/lib/system-db'
 import { requireSystemAdmin, systemErrorResponse } from '@/lib/system/system-auth'
 import { registerOrganization } from '@/lib/system/organization-setup'
 import { organizationMode } from '@/lib/organizations'
+import { getMigrationStatus } from '@/lib/migration-status'
 
 export async function GET() {
   const auth = await requireSystemAdmin()
@@ -23,6 +24,7 @@ export async function GET() {
     const count = (rows: { organizationId: string; _count: { _all: number } }[], id: string) => rows.find(r => r.organizationId === id)?._count._all ?? 0
     return NextResponse.json({
       mode: organizationMode(),
+      migrations: getMigrationStatus(), // MBM-390: every database's migrations, checked at start
       organizations: organizations.map(o => ({ ...o, userCount: count(users, o.id), licenceCount: count(licences, o.id) })),
     })
   } catch (err) {

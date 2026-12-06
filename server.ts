@@ -30,6 +30,7 @@ import { loadOrganizations, startOrganizationRefresh, listOrganizations, systemD
 import { runWithRequestOrganization } from './src/lib/organization-context'
 import { decideRequest } from './src/lib/request-organization'
 import { sendOrganizationFile } from './src/lib/org-files'
+import { checkMigrationsAtStart } from './src/lib/migration-status'
 import { join as joinPath } from 'path'
 
 // Fails fast, loudly, if `npm install` hasn't been run since package.json
@@ -165,7 +166,14 @@ async function adoptDefaultOrganizationAtStart(): Promise<OrganizationMode> {
   return loadOrganizations()
 }
 
-Promise.all([app.prepare(), loadOrganizationsAtStart()]).then(() => {
+// MBM-390: every database (system, main, each organization) has every
+// migration of this release? A deployed release (release.json) catches a
+// database that is behind up before taking requests; the workstation only
+// says so (npm run db:deploy). /system shows the result.
+const databasesReady = loadOrganizationsAtStart()
+  .then(() => checkMigrationsAtStart({ catchUp: existsSync(join(process.cwd(), 'release.json')) }))
+
+Promise.all([app.prepare(), databasesReady]).then(() => {
   // MBM-384: each request runs for the organization in its session cookie
   // (src/lib/request-organization.ts), so `@/lib/prisma` uses that database
   const requestHandler = (req: any, res: any) => {

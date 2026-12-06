@@ -48,7 +48,7 @@ On a server, `04-configure.ps1` writes `C:\MBM\app\.env.local` (new secrets for 
 
 The **Prisma CLI is not the app process** — run directly (`npx prisma migrate deploy`, `npx prisma studio`, ...), it only reads `.env` by default, never `.env.local`. This repo's convention is to keep real credentials in `.env.local` only, so raw `npx prisma ...` commands will fail to find `DATABASE_URL` unless you export it first. Two ways to deal with this:
 
-- Use the project's own wrapper: `npm run db:deploy` (see `package.json`) — it loads `.env.local` via `dotenv` and then runs `prisma migrate deploy` with that environment, so you never hit this problem.
+- Use the project's own wrapper: `npm run db:deploy` (see `package.json`) — it reads `.env.local` and runs `prisma migrate deploy` on every database (system, main, each organization: `scripts/organizations-db.js migrate`, MBM-390), so you never hit this problem. `npm run db:databases` shows what each database has.
 - Or export it manually in your shell before any raw `npx prisma ...` call:
   ```bash
   # bash

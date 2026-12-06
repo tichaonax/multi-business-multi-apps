@@ -467,6 +467,9 @@ $Phases['install'] = Took $i0
 # MBM-384: one backup per database (main, system, each other organization)
 $backups = @()
 foreach ($o in $installOut) { if ($o.line -match 'OK\s+backup (\S.*)$') { $backups += $Matches[1] } }
+# MBM-390: what each database has after the migrations (organizations-db.js migrate's last line)
+$dbState = $null
+foreach ($o in $installOut) { if ($o.line -match '(OK|WARN)\s+databases: (.*)$') { $dbState = @{ ok = ($Matches[1] -eq 'OK'); text = $Matches[2] } } }
 # Downtime: from "5. Switch" (the service stops) to "the server answers"
 $down = $null
 $sw = $installOut | Where-Object { $_.line -match '== 5\. Switch' } | Select-Object -First 1
@@ -527,6 +530,10 @@ Info "built from  $branchShown, commit $($rel.commit.Substring(0, 8))"
 Info "release     $oldName -> $(if ($nowName) { $nowName } else { '?' })"
 Info "version     $(if ($after -and $after.release) { $after.release.version } else { '?' })$(if ($answered) { " (answers at $($t.url))" })"
 Info ("migrations  " + $(if ($null -eq $migNew) { "$($rel.migrations.count) in all" } elseif ($migNew -gt 0) { "$migNew new" } else { "none new" }))
+if ($dbState) {
+  if ($dbState.ok) { Info "databases   $($dbState.text)" }
+  else { Write-Host "  databases   $($dbState.text): SOME ARE BEHIND, see /system and the log above" -ForegroundColor Yellow }
+}
 foreach ($b in $backups) { Info "backup      $b (C:\MBM\backups on the server)" }
 if ($down) { Info "downtime    about $down (service stopped -> the new version answering)" }
 Info ("time        " + (($Phases.GetEnumerator() | ForEach-Object { "$($_.Key) $($_.Value)" }) -join ', ') + "; all " + (Took $Started))

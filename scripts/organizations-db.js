@@ -13,7 +13,12 @@
  *          organizations, everything works as before);
  *       2. migrates it (prisma-system), then the main database, then every other
  *          organization's database (prisma migrate deploy — never db push);
- *       stops at the first failure (exit 1), saying which database.
+ *       stops at the first failure (exit 1), saying which database; ends with
+ *       one line per database (MBM-390).
+ *
+ *   node scripts/organizations-db.js status [--json]
+ *       MBM-390: for every database, how many of this release's migrations it
+ *       has (read only). Exit 0 when all are up to date, 2 when one is behind.
  *
  * Addresses come from the environment, else .env.local, else .env (as
  * system-db.js): SYSTEM_DATABASE_URL, else DATABASE_URL with "_system" added
@@ -21,7 +26,7 @@
  * server, with the same login, as DATABASE_URL.
  */
 const { spawnSync } = require('child_process')
-const { existsSync, readFileSync } = require('fs')
+const { existsSync, readFileSync, readdirSync } = require('fs')
 const { join } = require('path')
 const { Client } = require('pg')
 
@@ -61,6 +66,43 @@ async function otherOrganizations() {
   const rows = await query(SYSTEM, 'SELECT slug, "databaseName" AS name FROM organizations ORDER BY "createdAt"')
   return rows.filter(r => r.name !== dbName(MAIN))
 }
+
+/** This release's migrations (folders with a migration.sql) */
+function releaseMigrations(dir) {
+  return readdirSync(dir, { withFileTypes: true })
+    .filter(d => d.isDirectory() && existsSync(join(dir, d.name, 'migration.sql')))
+    .map(d => d.name).sort()
+}
+
+/** MBM-390: one database's state against this release's migrations (read only) */
+async function migrationState(label, url, dir) {
+  const want = releaseMigrations(dir)
+  const name = dbName(url)
+  const base = { database: label, name, total: want.length }
+  try {
+    if (!(await databaseExists(name))) return { ...base, applied: 0, missing: want.length, error: 'the database is missing' }
+    const t = await query(url, "SELECT to_regclass('public._prisma_migrations') AS t")
+    const done = new Set(t[0].t
+      ? (await query(url, 'SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL')).map(r => r.migration_name)
+      : [])
+    const missing = want.filter(m => !done.has(m))
+    return { ...base, applied: want.length - missing.length, missing: missing.length, firstMissing: missing[0] || null }
+  } catch (err) {
+    return { ...base, applied: 0, missing: want.length, error: err.message }
+  }
+}
+
+async function migrationStates() {
+  const mainDir = join(root, 'prisma', 'migrations')
+  const states = [
+    await migrationState('system', SYSTEM, join(root, 'prisma-system', 'migrations')),
+    await migrationState('main', MAIN, mainDir),
+  ]
+  for (const o of await otherOrganizations()) states.push(await migrationState(o.slug, withDb(MAIN, o.name), mainDir))
+  return states
+}
+
+const stateLine = s => `${s.database} ${s.applied}/${s.total}${s.error ? ` (${s.error})` : s.missing ? ` (${s.missing} behind)` : ' up to date'}`
 
 function prisma(args, env) {
   const cli = join(root, 'node_modules', 'prisma', 'build', 'index.js')
@@ -104,9 +146,21 @@ async function main() {
       }
     }
     console.log(`\n  OK    migrations applied: system, main${others.length ? `, ${others.map(o => o.slug).join(', ')}` : ''}`)
+    // MBM-390: what each database now has (the deploy summary shows this line)
+    const states = await migrationStates()
+    const behind = states.filter(x => x.missing || x.error)
+    // a warning, not a failure: every migrate deploy above succeeded; the server's own check (and /system) shows it too
+    console.log(`  ${behind.length ? 'WARN' : 'OK  '}  databases: ${states.map(stateLine).join(', ')}`)
     return 0
   }
-  console.error('Usage: node scripts/organizations-db.js databases | migrate')
+  if (cmd === 'status') {
+    const states = await migrationStates()
+    const behind = states.some(x => x.missing || x.error)
+    if (process.argv.includes('--json')) console.log(JSON.stringify({ upToDate: !behind, databases: states }))
+    else console.log(`${behind ? 'BEHIND' : 'OK'}  databases: ${states.map(stateLine).join(', ')}`)
+    return behind ? 2 : 0
+  }
+  console.error('Usage: node scripts/organizations-db.js databases | migrate | status [--json]')
   return 1
 }
 
