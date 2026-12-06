@@ -451,7 +451,7 @@ $Phases['copy'] = Took $c0
 # here each time, so a server never runs an older copy. MBM-384: so do the
 # backup (install-release.ps1 runs it: every organization's database), the
 # restore and the one-time default-organization step
-$setupFiles = 'install-release.ps1', 'maintenance-page.js', 'backup-now.ps1', 'restore.ps1', 'adopt-organizations.ps1'
+$setupFiles = 'install-release.ps1', 'maintenance-page.js', 'backup-now.ps1', 'restore.ps1', 'adopt-organizations.ps1', 'db-fingerprint.ps1', 'restore-set.ps1'
 foreach ($f in $setupFiles) {
   & scp.exe @(SshArgs $t) (Join-Path $PSScriptRoot "server\$f") "$($t.user)@$($t.host):C:/MBM/setup/$f"
   if ($LASTEXITCODE -ne 0) { Halt "copying $f to C:\MBM\setup failed: nothing was installed." }

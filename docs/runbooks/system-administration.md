@@ -71,9 +71,14 @@ On the `/system` front page:
 ## Server-side backups and restores
 
 - Every deploy backs up every database first (`C:\MBM\backups`, newest 10).
-- `C:\MBM\setup\backup-now.ps1` backs up every database at any time.
-- `restore.ps1` restores a `pg_dump` file; it refuses to put an organization's
-  or the system database's dump into a different database.
+- `C:\MBM\setup\backup-now.ps1` backs up every database at any time, each with a
+  fingerprint (`.manifest.json`: every table's rows and content, MBM-391).
+- `restore-set.ps1 -Backup <main dump> -VerifyOnly` proves a backup restores exactly
+  (into new databases, then dropped: nothing changes). Without `-VerifyOnly` it
+  replaces the server's databases after that proof and keeps the old ones
+  (`-PutBack <time>` brings them back). Moving to another server: `new-mbm-server.md` §8a.
+- `restore.ps1` restores one `pg_dump` file into an empty database; it refuses to put
+  an organization's or the system database's dump into a different database.
 
 ## Where to look
 

@@ -18,6 +18,9 @@
   -Database <its database name> (created if missing; same server and login):
     restore.ps1 -Dump ...\mbm-OLD-<date>.system.dump -Database <main name>_system
     restore.ps1 -Dump ...\mbm-OLD-<date>.acme.dump   -Database mbm_org_acme
+
+  MBM-391: restore-set.ps1 restores a whole backup at once, proves every
+  table identical first, and keeps the databases it replaces. Prefer it.
 #>
 param([Parameter(Mandatory = $true)][string]$Dump, [string]$Root = 'C:\MBM', [string]$Database = '', [switch]$Yes)
 $ErrorActionPreference = 'Stop'
