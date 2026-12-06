@@ -7,6 +7,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { useTheme } from '@/contexts/theme-context'
 import { useBusinessPermissionsContext } from '@/contexts/business-permissions-context'
 import { SessionUser, isSystemAdmin, canManageNetworkPrinters } from '@/lib/permission-utils'
+import { formatPhoneNumberForDisplay } from '@/lib/country-codes'
 import { MiniCart } from '@/components/global/mini-cart'
 import { TestPrintModal } from '@/components/printing/test-print-modal'
 import { BusinessCreationModal } from '@/components/user-management/business-creation-modal'
@@ -929,7 +930,7 @@ export function GlobalHeader({ title, showBreadcrumb = true }: GlobalHeaderProps
                               )}
                               {currentBusiness.phone && (
                                 <p className="text-xs text-blue-600 dark:text-blue-400 mt-1">
-                                  📞 {currentBusiness.phone}
+                                  📞 {formatPhoneNumberForDisplay(currentBusiness.phone)}
                                 </p>
                               )}
                             </div>
