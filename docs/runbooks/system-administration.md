@@ -59,7 +59,17 @@ Open `/system` → the organization.
     - Since MBM-393 the seal uses the organization's own key (system database,
       `organizations.backupSealKey`), so it is valid on any server running the
       same organization, such as SRV1 after `restore-set.ps1`. A same-named
-      organization set up separately elsewhere has a different key, so it is refused.
+      organization set up separately elsewhere (for example a workstation
+      upgraded to organizations by itself) has a different key, so to it the
+      backup counts as unsealed.
+    - **Give that other server the same key (MBM-394)**, from the workstation,
+      for example prod's HXI key onto this workstation:
+      `powershell -NoProfile -ExecutionPolicy Bypass -File deploy\workstation\copy-seal-key.ps1 -From prod -Organization hxi`.
+      It shows only fingerprints, never the key, and ends with "OK … restore
+      here sealed". The server needs a release with MBM-394. Afterwards, this
+      workstation's own earlier backups of that organization count as unsealed
+      here (they still restore after typing the confirmation). To compare keys
+      by hand: `node scripts\organization-seal-key.js fingerprint hxi` on each.
     - An unsealed backup (made before MBM-388, a pre-MBM-393 backup brought from
       another server, or one with an unknown key) goes only into the default
       organization, after typing `restore unsealed backup` (audited).

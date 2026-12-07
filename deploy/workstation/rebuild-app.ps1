@@ -70,7 +70,10 @@ for ($i = 0; $i -lt 10; $i++) { Start-Sleep 1; if ((Health) -match '"maintenance
 
 "== migrate"
 Get-Content .env.local | ForEach-Object { if ($_ -match '^\s*DATABASE_URL\s*=\s*"?([^"]*)"?\s*$') { $env:DATABASE_URL = $Matches[1] } }
-if (-not $env:DATABASE_URL) { "DATABASE_URL not found in .env.local" } else { npx prisma migrate deploy 2>&1 | Select-Object -Last 8; "migrate exit $LASTEXITCODE" }
+# MBM-393: the system database and every organization's database too (as install-release.ps1)
+if (-not $env:DATABASE_URL) { "DATABASE_URL not found in .env.local" }
+elseif (Test-Path 'scripts\organizations-db.js') { node scripts\organizations-db.js migrate 2>&1 | Select-Object -Last 12; "migrate exit $LASTEXITCODE" }
+else { npx prisma migrate deploy 2>&1 | Select-Object -Last 8; "migrate exit $LASTEXITCODE" }
 
 "== build"
 Set-Status 'build'
