@@ -84,6 +84,16 @@ export async function runAutoGenerationCheck(): Promise<AutoGenerationResult> {
   return result;
 }
 
+/** MBM-395: R710 sync logs are kept this long (nothing reads more than the last 24 hours) */
+export const SYNC_LOG_KEEP_DAYS = 30
+
+/** MBM-395: delete R710 sync logs older than SYNC_LOG_KEEP_DAYS; returns how many */
+export async function trimR710SyncLogs(): Promise<number> {
+  const before = new Date(Date.now() - SYNC_LOG_KEEP_DAYS * 24 * 60 * 60 * 1000)
+  const { count } = await prisma.r710SyncLogs.deleteMany({ where: { syncedAt: { lt: before } } })
+  return count
+}
+
 /**
  * Process auto-generation for a single business
  */
@@ -108,6 +118,20 @@ async function processBusinessAutoGeneration(
       `[R710 Auto-Gen] Skipping ${businessName} - Device ${device.ipAddress} not accessible ` +
       `(status: ${device.connectionStatus}, last check: ${device.lastHealthCheck})`
     );
+
+    // MBM-395: log a skip at most once a day per business and device (it used
+    // to be every 10 minutes: ~1,700 rows a day). The R710 alerts and stats
+    // look at the last 24 hours, so they still see it.
+    const loggedToday = await prisma.r710SyncLogs.findFirst({
+      where: {
+        businessId,
+        deviceRegistryId: integration.deviceRegistryId,
+        status: 'DEVICE_UNREACHABLE',
+        syncedAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) }
+      },
+      select: { id: true }
+    }).catch(() => null);
+    if (loggedToday) return;
 
     // Log skipped generation
     await prisma.r710SyncLogs.create({

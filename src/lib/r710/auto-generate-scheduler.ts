@@ -12,7 +12,7 @@
 
 import { schedule } from 'node-cron'
 import { forEachOrganization, orgLabel } from '@/lib/organization-jobs'
-import { runAutoGenerationCheck } from './auto-generate-service'
+import { runAutoGenerationCheck, trimR710SyncLogs, SYNC_LOG_KEEP_DAYS } from './auto-generate-service'
 
 let started = false
 
@@ -32,5 +32,15 @@ export function startAutoGenerateScheduler(): void {
     }
   }))
 
-  console.log('[R710 Auto-Gen Scheduler] Started — checking every 10 minutes')
+  // MBM-395: the sync logs are trimmed daily (the first run clears the backlog)
+  schedule('15 3 * * *', () => forEachOrganization('R710 Sync Log Trim', 'wifiR710', async (org) => {
+    try {
+      const deleted = await trimR710SyncLogs()
+      if (deleted > 0) console.log(`[R710 Sync Log Trim]${orgLabel(org)} ${deleted} log row(s) older than ${SYNC_LOG_KEEP_DAYS} days deleted`)
+    } catch (error) {
+      console.error(`[R710 Sync Log Trim]${orgLabel(org)} failed:`, error)
+    }
+  }))
+
+  console.log('[R710 Auto-Gen Scheduler] Started — checking every 10 minutes; sync logs trimmed daily at 03:15')
 }
