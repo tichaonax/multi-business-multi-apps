@@ -31,7 +31,11 @@ export async function GET(request: NextRequest) {
         paymentMethod: 'ECOCASH',
         paymentStatus: 'PAID',
         status: { not: 'CANCELLED' },
-        createdAt: { gte: dayStart, lt: dayEnd },
+        // MBM-396: by business date (a back-entered sale counts on its own date)
+        OR: [
+          { transactionDate: { gte: dayStart, lt: dayEnd } },
+          { transactionDate: null, createdAt: { gte: dayStart, lt: dayEnd } },
+        ],
       },
     })
 

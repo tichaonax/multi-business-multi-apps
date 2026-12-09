@@ -3196,36 +3196,7 @@ function GroceryPOSContent() {
       <PosQuickLinks businessType="grocery" businessId={currentBusinessId} className="shrink-0 pt-0.5" />
       <CollapsibleSection className="flex-1 min-w-0" title="POS Mode & Tools" icon="🛠️">
       <div className="flex flex-wrap items-center gap-2">
-        {/* POS mode toggle (Live / Manual) */}
-        {(isAdmin || hasPermission('canEnterManualOrders')) && (
-          <div className="flex gap-1 bg-gray-100 dark:bg-gray-800 rounded-lg p-1 w-fit">
-            <button
-              onClick={() => setPosMode('live')}
-              className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${
-                posMode === 'live'
-                  ? 'bg-white dark:bg-gray-700 text-blue-600 dark:text-blue-400 shadow-sm'
-                  : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-              }`}
-            >
-              Live POS
-            </button>
-            <button
-              onClick={() => setPosMode('manual')}
-              className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${
-                posMode === 'manual'
-                  ? 'bg-white dark:bg-gray-700 text-orange-600 dark:text-orange-400 shadow-sm'
-                  : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-              }`}
-            >
-              Manual Entry
-            </button>
-          </div>
-        )}
-
-        {/* Divider */}
-        {(isAdmin || hasPermission('canEnterManualOrders')) && (
-          <div className="h-6 w-px bg-gray-300 dark:bg-gray-600" />
-        )}
+        {/* MBM-396: the old Manual Entry toggle was replaced by back entry (the Back entry button) */}
 
         {/* Scale toggle — hidden when integration is disabled */}
         {scaleEnabled && (

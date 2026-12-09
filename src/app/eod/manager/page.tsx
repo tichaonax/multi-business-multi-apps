@@ -9,6 +9,7 @@ import { useSearchParams, useRouter } from 'next/navigation'
 import { ContentLayout } from '@/components/layout/content-layout'
 import { useBusinessPermissionsContext } from '@/contexts/business-permissions-context'
 import { DateRangeSelector, DateRange } from '@/components/reports/date-range-selector'
+import { BackEntryApprovals } from '@/components/eod/back-entry-approvals'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -31,7 +32,7 @@ interface Totals { cashTotal: number; ecocashTotal: number }
 interface Counts { total: number; pending: number; submitted: number; overridden: number }
 interface SavedReportInfo { id: string; managerName: string | null; signedAt: string }
 
-type Tab = 'status' | 'overrides' | 'wifi'
+type Tab = 'status' | 'overrides' | 'wifi' | 'back-entry'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -193,6 +194,9 @@ export default function ManagerEodPage() {
   const router = useRouter()
 
   const [tab, setTab] = useState<Tab>('status')
+  // MBM-396: the back-entry notification links to ?tab=back-entry
+  const tabParam = searchParams?.get('tab')
+  useEffect(() => { if (tabParam === 'back-entry') setTab('back-entry') }, [tabParam])
 
   const [dateRange, setDateRange] = useState<DateRange>(() => {
     const initDate = searchParams.get('date')
@@ -321,6 +325,13 @@ export default function ManagerEodPage() {
   if (!currentBusiness?.requireSalespersonEod) return (
     <ContentLayout title="Staff EOD Status">
       <div className="text-sm text-gray-500 py-8 text-center">Salesperson EOD reporting is not enabled for this business.</div>
+      {/* MBM-396: back-entry days are approved here whether or not salesperson EOD is on */}
+      {currentBusinessId && (
+        <div className="mt-2">
+          <h2 className="text-lg font-semibold mb-3 text-gray-900 dark:text-neutral-100">⏪ Back-entry days</h2>
+          <BackEntryApprovals businessId={currentBusinessId} />
+        </div>
+      )}
     </ContentLayout>
   )
 
@@ -344,12 +355,12 @@ export default function ManagerEodPage() {
 
         {/* Tabs */}
         <div className="flex gap-1 mb-6 border-b border-gray-200 dark:border-neutral-700">
-          {(['status', 'wifi', 'overrides'] as Tab[]).map(t => (
+          {(['status', 'wifi', 'overrides', 'back-entry'] as Tab[]).map(t => (
             <button key={t} onClick={() => setTab(t)}
               className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${tab === t
                 ? 'border-blue-600 text-blue-600 dark:text-blue-400'
                 : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'}`}>
-              {t === 'status' ? "Today's Status" : t === 'wifi' ? '📶 WiFi Sales' : 'Override Log'}
+              {t === 'status' ? "Today's Status" : t === 'wifi' ? '📶 WiFi Sales' : t === 'back-entry' ? '⏪ Back-entry days' : 'Override Log'}
             </button>
           ))}
         </div>
@@ -607,6 +618,9 @@ export default function ManagerEodPage() {
         )}
 
         {/* ── OVERRIDE LOG TAB ── */}
+        {/* ── MBM-396: BACK-ENTRY DAYS TAB ── */}
+        {tab === 'back-entry' && currentBusinessId && <BackEntryApprovals businessId={currentBusinessId} />}
+
         {tab === 'overrides' && (
           <div className="space-y-5">
             <DateRangeSelector

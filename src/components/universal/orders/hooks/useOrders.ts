@@ -77,6 +77,7 @@ export function useOrders({
       if (filters.paymentFilter !== 'all') {
         params.set('paymentStatus', filters.paymentFilter)
       }
+      if (filters.entryFilter && filters.entryFilter !== 'all') params.set('entry', filters.entryFilter) // MBM-396
 
       // Translate dateRange to startDate/endDate
       if (filters.dateRange === 'custom') {

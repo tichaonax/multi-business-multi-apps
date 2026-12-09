@@ -14,6 +14,7 @@ import { getEcocashConfig, calcEcocashFee } from '@/lib/ecocash-utils'
 
 import { randomBytes } from 'crypto';
 import { getServerUser } from '@/lib/get-server-user'
+import { checkBackEntrySale, saleDate } from '@/lib/back-entry'
 import { assertSampleIssuable, validateOfferForRedemption, assertRedemptionLinesMatch, getSampleOfferValidityDays, getSampleOfferSettings, isAllowedFreeItem, generateSampleOfferCode, getSampleOfferReceiptData, SampleOfferError } from '@/lib/sample-offers'
 
 // R710 session manager for on-the-fly token generation
@@ -298,7 +299,19 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const { items, total, tableNumber, businessId = 'restaurant-demo', paymentMethod = 'CASH', amountReceived, idempotencyKey, customerId, discountAmount: reqDiscountAmount = 0, rewardId, couponId, couponCode: reqCouponCode, couponDiscount: reqCouponDiscount = 0, couponCustomerPhone, timezone, ecocashTxCode, ecocashFeeType, ecocashFeeValue, ecocashBase: clientEcoBase, ecocashFeeAmount: clientFeeAmount, salespersonEmployeeId, sampleIssue, sampleRedemption } = await req.json()
+    const { items, total, tableNumber, businessId = 'restaurant-demo', paymentMethod = 'CASH', amountReceived, idempotencyKey, customerId, discountAmount: reqDiscountAmount = 0, rewardId, couponId, couponCode: reqCouponCode, couponDiscount: reqCouponDiscount = 0, couponCustomerPhone, timezone, ecocashTxCode, ecocashFeeType, ecocashFeeValue, ecocashBase: clientEcoBase, ecocashFeeAmount: clientFeeAmount, salespersonEmployeeId, sampleIssue, sampleRedemption, backEntryDayId } = await req.json()
+
+    // MBM-396: a back-entered sale is written under its own business date
+    let backEntry: { businessDate: string; dayId: string } | null = null
+    if (backEntryDayId) {
+      const check = await checkBackEntrySale({
+        user: user as any, businessId, backEntryDayId, paymentMethod,
+        items: (items || []).map((i: any) => ({ attributes: { wifiToken: i?.wifiToken === true || i?.attributes?.wifiToken === true, r710Token: i?.r710Token === true || i?.attributes?.r710Token === true } })),
+        usesReward: !!rewardId || !!sampleIssue || !!sampleRedemption,
+      })
+      if (!check.ok) return NextResponse.json({ success: false, error: check.error }, { status: check.status })
+      backEntry = { businessDate: check.businessDate, dayId: check.dayId }
+    }
     // B2 — Trust the client-computed fee (includes minimumFee); fall back to server calculation
     const ecoBase = clientEcoBase ?? total  // backward compat: default to full total
     const ecocashFeeAmount = paymentMethod === 'ECOCASH'
@@ -537,8 +550,10 @@ export async function POST(req: NextRequest) {
           paymentStatus: paymentStatus,
           paymentMethod: paymentMethod,
           businessType: 'restaurant',
-          transactionDate: new Date(),
+          transactionDate: backEntry ? saleDate(backEntry.businessDate) : new Date(),
+          ...(backEntry ? { processedAt: saleDate(backEntry.businessDate), isManualEntry: true, manualEntryNote: `Back entry for ${backEntry.businessDate}` } : {}),
           attributes: {
+            ...(backEntry ? { backEntry: { businessDate: backEntry.businessDate, backEntryDayId: backEntry.dayId } } : {}),
             ...(tableNumber ? { tableNumber } : {}),
             employeeName: employeeName,
             amountReceived: (paymentMethod === 'ON_DELIVERY' || paymentMethod === 'ON_PICKUP') ? 0 : (amountReceived || total),
@@ -578,8 +593,10 @@ export async function POST(req: NextRequest) {
             paymentStatus: paymentStatus,
             paymentMethod: paymentMethod,
             businessType: 'restaurant',
-            transactionDate: new Date(),
+            transactionDate: backEntry ? saleDate(backEntry.businessDate) : new Date(),
+            ...(backEntry ? { processedAt: saleDate(backEntry.businessDate), isManualEntry: true, manualEntryNote: `Back entry for ${backEntry.businessDate}` } : {}),
             attributes: {
+              ...(backEntry ? { backEntry: { businessDate: backEntry.businessDate, backEntryDayId: backEntry.dayId } } : {}),
               ...(tableNumber ? { tableNumber } : {}),
               employeeName: employeeName,
               amountReceived: amountReceived || total,
@@ -1307,7 +1324,7 @@ export async function POST(req: NextRequest) {
               businessType: (product as any).businessType,
               quantity: -itemQuantity,
               movementType: 'SALE',
-              reason: `Sale: order ${orderNumber} - ${item.name}`
+              reason: `Sale: order ${orderNumber} - ${item.name}${backEntry ? ` (back entry for ${backEntry.businessDate})` : ''}`
             }
           })
 
@@ -1571,7 +1588,7 @@ export async function POST(req: NextRequest) {
           businessId,
           amount: creditAmount,
           type: 'deposit',
-          description: `Order revenue - ${orderNumber}`,
+          description: `Order revenue - ${orderNumber}${backEntry ? ` (back entry for ${backEntry.businessDate})` : ''}`,
           referenceId: newOrder.id,
           referenceType: 'order',
           notes: isEcocash ? 'EcoCash order — base amount credited (fee excluded)' : 'Completed order payment received',

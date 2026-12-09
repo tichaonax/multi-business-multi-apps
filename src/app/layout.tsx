@@ -1,5 +1,6 @@
 import { SessionEndWatcher } from '@/components/auth/session-end-watcher'
 import { LicenceGraceBanner } from '@/components/licensing/licence-grace-banner'
+import { BackEntryMode } from '@/components/pos/back-entry-mode'
 import { UpdateRequiredGate } from '@/components/electron/update-required-gate'
 import type { Metadata, Viewport } from 'next'
 import { cookies } from 'next/headers'
@@ -115,6 +116,8 @@ export default async function RootLayout({
                           <div className="min-h-screen w-full [overflow-x:clip]">
                             {/* MBM-384: a module licence in its 14-day grace period */}
                             <LicenceGraceBanner />
+                            {/* MBM-396: back-entry banner, navigation lock and the POS's Back entry button */}
+                            <BackEntryMode />
                             <ConditionalGlobalHeader />
                             <ConfirmProvider>
                               <PolicyGuard>

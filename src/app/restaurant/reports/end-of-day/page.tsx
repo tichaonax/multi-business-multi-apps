@@ -4,6 +4,7 @@
 // Force dynamic rendering for session-based pages
 export const dynamic = 'force-dynamic';
 import { useState, useEffect, useRef } from 'react'
+import { BackEnteredNote } from '@/components/reports/back-entered-note'
 import { useBusinessPermissionsContext } from '@/contexts/business-permissions-context'
 import Link from 'next/link'
 import { BackLink } from '@/components/ui/back-link'
@@ -603,6 +604,7 @@ export default function EndOfDayReport() {
                 </div>
               </div>
             </div>
+            <BackEnteredNote backEntered={dailySales.summary.backEntered} />
           </div>
 
           {/* Visual Charts Section */}

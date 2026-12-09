@@ -1616,6 +1616,11 @@ export async function createCleanBackup(
     where: { businessId: { in: businessIds } }
   })
 
+  // MBM-396: back-entry days (a cashier's past-date paper sales, their own EOD)
+  businessData.backEntryDays = await prisma.backEntryDays.findMany({
+    where: { businessId: { in: businessIds } }
+  })
+
   // 52. Restaurant Delivery Service (MBM-184)
   businessData.deliveryCustomerAccounts = await prisma.deliveryCustomerAccounts.findMany({
     where: { businessId: { in: businessIds } }
@@ -2020,7 +2025,7 @@ export async function createCleanBackup(
     // 6.52.0 (2026-11-15): MBM-333 comboPaymentRequestReturns.
     // 6.53.0 (2026-11-28): MBM-360 userPageVisits.
     // 6.54.0 (2026-11-29): MBM-371 inventoryAlertAcknowledgements.
-    schemaVersion: '6.55.0', // MBM-383: farmCameraAlertPauses (MBM-340, was missed)
+    schemaVersion: '6.56.0', // MBM-396: backEntryDays
     checksums: {
       businessData: businessDataChecksum,
       deviceData: deviceDataChecksum

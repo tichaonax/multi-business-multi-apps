@@ -84,6 +84,22 @@ export function OrderFilters({ filters, onFiltersChange, businessType }: OrderFi
           />
         </div>
 
+        {/* MBM-396: Entry filter */}
+        <div>
+          <label className="block text-sm font-medium text-secondary mb-2">
+            Entry
+          </label>
+          <select
+            value={filters.entryFilter || 'all'}
+            onChange={(e) => updateFilter('entryFilter', e.target.value)}
+            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:text-white"
+          >
+            <option value="all">All sales</option>
+            <option value="back">⏪ Back-entered (from paper)</option>
+            <option value="live">Live sales only</option>
+          </select>
+        </div>
+
         {/* Sort Filter */}
         <div>
           <label className="block text-sm font-medium text-secondary mb-2">

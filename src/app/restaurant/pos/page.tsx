@@ -3720,16 +3720,7 @@ export default function RestaurantPOS() {
                 >
                   Live POS
                 </button>
-                <button
-                  onClick={() => setPosMode('manual')}
-                  className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${
-                    posMode === 'manual'
-                      ? 'bg-white dark:bg-gray-700 text-orange-600 dark:text-orange-400 shadow-sm'
-                      : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-                  }`}
-                >
-                  Manual Entry
-                </button>
+                {/* MBM-396: Manual Entry replaced by back entry (the Back entry button) */}
                 <button
                   onClick={() => setPosMode('meal_program')}
                   className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${

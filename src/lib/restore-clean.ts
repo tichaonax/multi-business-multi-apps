@@ -436,6 +436,7 @@ export const RESTORE_ORDER = [
 
   // Salesperson EOD Reports (MBM-187 — depends on businesses + users)
   'salespersonEodReports',  // Depends on businesses, users (salespersonId, submittedById)
+  'backEntryDays',          // MBM-396: depends on businesses, users (cashierId, submittedById, approvedById)
 
   // Restaurant Delivery Service (MBM-184)
   'deliveryCustomerAccounts',    // Depends on businesses, businessCustomers
@@ -531,6 +532,7 @@ const UNIQUE_CONSTRAINT_FIELDS: Record<string, string | { fields: string[] }> = 
   'farmControlUserLinks': 'userId',
   'farmCameraUserPreferences': 'userId',
   'userPageVisits': { fields: ['userId', 'path'] }, // MBM-360
+  'backEntryDays': { fields: ['businessId', 'cashierId', 'businessDate'] }, // MBM-396
   'farmCameraAlertPauses': { fields: ['userId', 'cameraId'] }, // MBM-340 (added MBM-383)
 
   // Coupons: unique on (businessId, code) — cross-server restores can have same code, different id

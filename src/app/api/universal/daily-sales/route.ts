@@ -175,6 +175,12 @@ export async function GET(request: NextRequest) {
     const totalTax = regularOrders.reduce((sum, order) => sum + Number(order.taxAmount || 0), 0)
     const totalDiscount = regularOrders.reduce((sum, order) => sum + Number(order.discountAmount || 0), 0)
     const subtotal = regularOrders.reduce((sum, order) => sum + Number(order.subtotal || 0), 0)
+    // MBM-396: of which entered later from paper (back entry, or the older manual entry)
+    const backEnteredOrders = regularOrders.filter(order => order.isManualEntry)
+    const backEntered = {
+      count: backEnteredOrders.length,
+      total: backEnteredOrders.reduce((sum, order) => sum + Number(order.totalAmount || 0), 0),
+    }
 
     // Group by payment method (regular orders only — EXPENSE_ACCOUNT shown in meal program section)
     const paymentMethods: Record<string, { count: number; total: number }> = {}
@@ -371,6 +377,7 @@ export async function GET(request: NextRequest) {
           totalDiscount,
           averageOrderValue: totalOrders > 0 ? totalSales / totalOrders : 0,
           receiptsIssued: totalOrders,
+          backEntered,
         },
         paymentMethods,
         ecocashBreakdown,

@@ -71,6 +71,7 @@ export interface OrderFilters {
   status?: string
   search?: string
   sortBy?: string
+  entryFilter?: string // MBM-396: 'all' | 'back' (entered later from paper) | 'live'
 }
 
 export interface OrderStats {

@@ -74,6 +74,11 @@ export function OrderCard({ order, onStatusUpdate, onPrintReceipt, onRefund, can
             <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(order.status)}`}>
               {getStatusIcon(order.status)} {order.status}
             </span>
+            {(order as any).isManualEntry && (
+              <span className="px-2 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200" title="Entered later from paper (back entry)">
+                ⏪ Back entry{(order as any).transactionDate ? ` · ${String((order as any).transactionDate).slice(0, 10)}` : ''}
+              </span>
+            )}
           </div>
 
           <div className="text-sm text-secondary space-y-1">

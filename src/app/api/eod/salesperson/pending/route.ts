@@ -113,6 +113,7 @@ export async function GET(request: NextRequest) {
         paymentMethod: 'ECOCASH',
         paymentStatus: 'PAID',
         createdAt: { gte: ecocashFrom },
+        isManualEntry: false, // MBM-396: back-entered sales belong to their own date's EOD, never today's
       },
     })
     const todayEcocashAmount = Number(todayEcocashAgg._sum.totalAmount ?? 0)

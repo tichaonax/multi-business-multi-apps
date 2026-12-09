@@ -714,6 +714,43 @@ Every POS user (admin and non-admin alike) can quickly repeat a previous order u
 
 This works in both the **Restaurant POS** and **Grocery POS**. Admins and managers see the same panel in their financial summary section; salespeople see it as a standalone collapsible card at the top of the product area.
 
+### Back Entry — Sales Written on Paper (MBM-396)
+
+Use back entry when sales were written on paper while the system was unavailable, for example during a server outage. Each sale is recorded under the day it actually happened, not today. It works on every POS (grocery, clothing, hardware, restaurant and the universal POS).
+
+**Start or continue a date**
+1. On the POS, click **⏪ Back entry** (bottom of the screen).
+2. Either:
+   - under **Continue a date**, click **Continue** next to a date you already started; or
+   - under **Start a new date**, pick the date and click **Start**.
+3. Any date from yesterday back to 90 days ago can be used. It can't be a date whose back-entry EOD you already submitted, or one whose books the manager has closed.
+
+**While back entry is on**
+- An amber **BACK ENTRY** banner shows the date on every screen. Everything you sell is saved under that date.
+- Sell exactly as usual. Several paper sales may be entered as one sale.
+- Cash, EcoCash, card and similar payments are allowed. Not allowed: layby, store credit, account (NET 30) or pay-later, loyalty rewards, sample offers, and WiFi tokens (a token can't be issued after the fact).
+- Other screens are locked: any other page brings you back to the POS. Click **Exit back entry** first.
+- The money from these sales never counts toward today's live drawer or today's EOD.
+
+**Serving a live customer in the middle**
+- Click **Exit back entry**. The back-entry cart is held for that date, and your live cart comes back.
+- To carry on later, click **⏪ Back entry** and **Continue** the date. Its held cart comes back too.
+
+**Finishing a date: its own EOD**
+1. With the date's back entry on, click **Submit EOD for this date** in the banner.
+2. Check the sales listed for that date, then enter the **cash counted** for those paper sales, and the EcoCash confirmed.
+3. Click **Submit EOD**.
+   - No more sales can be entered for that date.
+   - The list of remaining open dates appears, so you can move on to the next one.
+- A date you started by mistake, with no sales yet, can be removed from the list with **Remove**.
+
+**For managers**
+- When a cashier submits a back-entry EOD, you get a notification. Open **Staff EOD Status → ⏪ Back-entry days**, check the sales, the counted cash and the difference, and click **Approve** (with an optional note).
+- Back-entered sales already count in their own date's reports. The EOD report shows them on their own line ("Of which entered later from paper"). The orders list has an **Entry** filter (back-entered or live) and a ⏪ badge.
+- Each step is recorded in the audit log: start, submit and approve, with who did it and when. Each sale also records who entered it and when.
+
+> The older **Manual Entry** switch on the grocery, clothing and restaurant POS has been replaced by back entry. Sales entered with it before stay as they were.
+
 ### Customer Display Screen
 
 If your till has a second screen facing the customer, it shows:

@@ -6,6 +6,7 @@ import { processBusinessTransaction, initializeBusinessAccount } from '@/lib/bus
 import { generateAndSellR710Token, sellExistingR710Token } from '@/lib/r710/generate-and-sell-token'
 import { randomBytes } from 'crypto';
 import { getServerUser } from '@/lib/get-server-user'
+import { checkBackEntrySale, saleDate } from '@/lib/back-entry'
 // Validation schemas
 const CreateOrderItemSchema = z.object({
   productVariantId: z.string().min(1).nullable(), // Nullable for WiFi tokens
@@ -64,6 +65,7 @@ const CreateOrderSchema = z.object({
   attributes: z.record(z.string(), z.any()).optional(), // Business-specific order data
   notes: z.string().optional(),
   rewardId: z.string().optional(), // CustomerRewards.id being redeemed on this order, if any
+  backEntryDayId: z.string().optional(), // MBM-396: a back-entry day (paper sale entered later under its date)
   // EcoCash top-level fields (sent by POS as top-level, merged into attributes before save)
   ecocashTransactionCode: z.string().optional(),
   ecocashFeeAmount: z.number().optional(),
@@ -175,6 +177,10 @@ export async function GET(request: NextRequest) {
     if (status) where.status = status as any
     if (paymentStatus) where.paymentStatus = paymentStatus as any
     if (orderType) where.orderType = orderType as any
+    // MBM-396: back-entered (entered later from paper) or live sales only
+    const entry = searchParams.get('entry')
+    if (entry === 'back') where.isManualEntry = true
+    else if (entry === 'live') where.isManualEntry = false
 
     // Resolve effective date bounds: explicit startDate/endDate win over dateRange shorthand
     let effectiveStart: Date | undefined = startDate ? new Date(startDate) : undefined
@@ -342,6 +348,17 @@ export async function POST(request: NextRequest) {
         { error: 'Business not found' },
         { status: 404 }
       )
+    }
+
+    // MBM-396: a back-entered sale is written under its own business date
+    let backEntry: { businessDate: string; dayId: string } | null = null
+    if (orderData.backEntryDayId) {
+      const check = await checkBackEntrySale({
+        user, businessId: orderData.businessId, backEntryDayId: orderData.backEntryDayId,
+        paymentMethod: orderData.paymentMethod, items, usesReward: !!orderData.rewardId,
+      })
+      if (!check.ok) return NextResponse.json({ error: check.error }, { status: check.status })
+      backEntry = { businessDate: check.businessDate, dayId: check.dayId }
     }
 
     // MBM-344: an inventory item line must carry inventoryItemId, or the stock
@@ -549,8 +566,15 @@ export async function POST(request: NextRequest) {
               ecocashFeeType: orderData.ecocashFeeType,
               ecocashFeeValue: orderData.ecocashFeeValue,
             } : {}),
+            ...(backEntry ? { backEntry: { businessDate: backEntry.businessDate, backEntryDayId: backEntry.dayId } } : {}),
           },
           notes: orderData.notes,
+          ...(backEntry ? {
+            transactionDate: saleDate(backEntry.businessDate),
+            processedAt: saleDate(backEntry.businessDate),
+            isManualEntry: true,
+            manualEntryNote: `Back entry for ${backEntry.businessDate}`,
+          } : {}),
           orderNumber,
           subtotal,
           totalAmount,
@@ -625,7 +649,8 @@ export async function POST(request: NextRequest) {
               businessType: orderData.businessType,
               attributes: {
                 orderId: order.id,
-                orderType: orderData.orderType
+                orderType: orderData.orderType,
+                ...(backEntry ? { backEntryBusinessDate: backEntry.businessDate } : {})
               }
             }
           })
@@ -1197,7 +1222,7 @@ export async function POST(request: NextRequest) {
           businessId: orderData.businessId,
           amount: creditAmount,
           type: 'deposit',
-          description: `Order revenue - ${result.orderNumber}`,
+          description: `Order revenue - ${result.orderNumber}${backEntry ? ` (back entry for ${backEntry.businessDate})` : ''}`,
           referenceId: result.id,
           referenceType: 'order',
           notes: isEcocash ? 'EcoCash order — base amount credited (fee excluded)' : 'Completed order payment received',

@@ -665,6 +665,7 @@ model Businesses {
   delivery_customer_accounts                                               DeliveryCustomerAccounts[]
   delivery_runs                                                            DeliveryRuns[]
   salesperson_eod_reports                                                  SalespersonEodReport[]            @relation("BusinessSalespersonEodReports")
+  back_entry_days                                                          BackEntryDays[]                   @relation("BusinessBackEntryDays")
   policies                                                                 Policy[]                          @relation("BusinessPolicies")
   policy_assignments                                                       PolicyAssignment[]                @relation("BusinessPolicyAssignments")
   policy_acknowledgments                                                   PolicyAcknowledgment[]            @relation("BusinessPolicyAcknowledgments")
@@ -3957,6 +3958,9 @@ model Users {
   ecocash_conversions_rejected                                    EcocashConversion[]               @relation("EcocashConversionRejecter")
   salesperson_eod_reports_as_salesperson                          SalespersonEodReport[]            @relation("SalespersonEodReports")
   salesperson_eod_reports_submitted                               SalespersonEodReport[]            @relation("SalespersonEodSubmitter")
+  back_entry_days_as_cashier                                       BackEntryDays[]                   @relation("BackEntryDayCashier")
+  back_entry_days_submitted                                       BackEntryDays[]                   @relation("BackEntryDaySubmitter")
+  back_entry_days_approved                                        BackEntryDays[]                   @relation("BackEntryDayApprover")
   policies_created                                                Policy[]                          @relation("PolicyCreator")
   policy_versions_created                                         PolicyVersion[]                   @relation("PolicyVersionCreator")
   policy_versions_published                                       PolicyVersion[]                   @relation("PolicyVersionPublisher")
@@ -4072,6 +4076,40 @@ model SalespersonEodReport {
   @@index([status])
   @@map("salesperson_eod_reports")
 }
+
+/// MBM-396: a cashier's back-entry day — sales written on paper (an outage) entered
+/// later under their business date. One per business, cashier and date. It is
+/// that date's own cash record and EOD, separate from the live day: OPEN while
+/// entering, SUBMITTED by the cashier (no more entries), APPROVED by a manager.
+model BackEntryDays {
+  id            String    @id @default(uuid())
+  businessId    String
+  cashierId     String
+  businessDate  DateTime  @db.Date
+  status        String    @default("OPEN") // OPEN | SUBMITTED | APPROVED
+  startedAt     DateTime  @default(now())
+  cashAmount    Decimal   @default(0) @db.Decimal(12, 2)
+  ecocashAmount Decimal   @default(0) @db.Decimal(12, 2)
+  notes         String?
+  submittedAt   DateTime?
+  submittedById String?
+  approvedAt    DateTime?
+  approvedById  String?
+  managerNotes  String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  business    Businesses @relation("BusinessBackEntryDays", fields: [businessId], references: [id], onDelete: Cascade)
+  cashier     Users      @relation("BackEntryDayCashier", fields: [cashierId], references: [id], onDelete: Cascade)
+  submittedBy Users?     @relation("BackEntryDaySubmitter", fields: [submittedById], references: [id], onDelete: SetNull)
+  approvedBy  Users?     @relation("BackEntryDayApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@unique([businessId, cashierId, businessDate])
+  @@index([businessId, status])
+  @@index([cashierId, status])
+  @@map("back_entry_days")
+}
+
 
 model VehicleDrivers {
   id                          String                      @id @default(uuid())

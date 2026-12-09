@@ -76,7 +76,11 @@ export type AuditAction =
   | 'VEHICLE_LICENSE_DEACTIVATED'
   | 'VEHICLE_STATUS_CHANGED'
   | 'COMBO_ITEM_NO_RECEIPT_MARKED'
-  | 'COMBO_ITEM_NO_RECEIPT_CLEARED';
+  | 'COMBO_ITEM_NO_RECEIPT_CLEARED'
+  // MBM-396: back entry (paper sales entered later under their date)
+  | 'BACK_ENTRY_DAY_STARTED'
+  | 'BACK_ENTRY_DAY_SUBMITTED'
+  | 'BACK_ENTRY_DAY_APPROVED';
 
 export type AuditEntityType =
   | 'User'
@@ -107,7 +111,8 @@ export type AuditEntityType =
   | 'BusinessTargetDayAdjustment'
   | 'VehicleLicense'
   | 'Vehicle'
-  | 'ComboPaymentRequestItem';
+  | 'ComboPaymentRequestItem'
+  | 'BackEntryDay';
 
 export interface AuditLogEntry {
   userId: string;
@@ -222,6 +227,7 @@ function generateChangeLog(oldValues: Record<string, any>, newValues: Record<str
 function getTableNameFromEntityType(entityType: AuditEntityType): string {
   const mapping: Partial<Record<AuditEntityType, string>> = {
     'User': 'users',
+    'BackEntryDay': 'back_entry_days',
     'Business': 'businesses',
     'Employee': 'employees',
     'BusinessMembership': 'business_memberships',

@@ -50,6 +50,7 @@ const NEW_TABLE_KEYS = [
   'invoices', 'invoiceItems',
   // Salesperson EOD Reports (MBM-187)
   'salespersonEodReports',
+  'backEntryDays', // MBM-396
   // Restaurant Delivery Service (MBM-184)
   'deliveryCustomerAccounts', 'deliveryAccountTransactions', 'deliveryRuns', 'deliveryOrderMeta', 'deliveryStatusHistory',
   // Business Asset Management (MBM-185)
