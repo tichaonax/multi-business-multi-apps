@@ -3,6 +3,7 @@
 
 // Force dynamic rendering for session-based pages
 export const dynamic = 'force-dynamic';
+import { BackEntryButton } from '@/components/pos/back-entry-mode'
 import { BusinessTypeRoute } from '@/components/auth/business-type-route'
 import { PosQuickLinks } from '@/components/pos/pos-quick-links'
 import { BusinessTypeRedirect } from '@/components/business-type-redirect'
@@ -523,7 +524,8 @@ export default function ClothingPOSPage() {
               <CollapsibleSection className="flex-1 min-w-0" title="POS Mode & Tools" icon="🛠️">
               {/* MBM-378: the buttons wrap instead of running off a phone screen */}
               <div className="flex flex-wrap items-center gap-2">
-                {/* MBM-396: Manual Entry replaced by back entry (the Back entry button) */}
+                {/* MBM-396: Manual Entry replaced by back entry */}
+                <BackEntryButton />
                 {!isMobile && (
                   <button
                     onClick={async () => {

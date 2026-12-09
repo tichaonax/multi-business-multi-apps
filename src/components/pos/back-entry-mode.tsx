@@ -22,11 +22,39 @@ const money = (n: number) => { const v = Number(n) || 0; return `${v < 0 ? '-' :
 const OPEN_DIALOG_FLAG = 'mbm-back-entry-open-dialog'
 // Pages back entry leaves alone: sign-in, and the customer-facing display window the POS opens
 const EXEMPT = (p: string) => p.startsWith('/auth') || p.startsWith('/customer-display')
+const OPEN_EVENT = 'mbm:back-entry-open'
+
+/** The "⏪ Back entry" button for a POS's tools section (rarely used, so it lives there). Hidden while back entry is on. */
+export function BackEntryButton() {
+  const { currentBusinessId } = useBusinessPermissionsContext() as any
+  const [on, setOn] = useState(true)
+  const [openCount, setOpenCount] = useState(0)
+  useEffect(() => { setOn(!!getBackEntry()) }, [])
+  // Dates left in progress (Exit, or a live sale in between) are easy to get back to
+  useEffect(() => {
+    if (on || !currentBusinessId) return
+    fetch(`/api/pos/back-entry?businessId=${currentBusinessId}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(j => setOpenCount(j?.openDays?.length || 0))
+      .catch(() => {})
+  }, [on, currentBusinessId])
+  if (on) return null
+  return (
+    <button
+      onClick={() => window.dispatchEvent(new Event(OPEN_EVENT))}
+      title={openCount ? `${openCount} back-entry date(s) in progress: click to continue` : 'Record sales written on paper for a past date'}
+      className="px-3 py-1.5 rounded-lg text-sm font-bold bg-amber-500 text-black border-2 border-amber-700 shadow-sm hover:bg-amber-400"
+    >
+      ⏪ Back entry
+      {openCount > 0 && <span className="ml-2 px-1.5 py-0.5 rounded-full bg-amber-900 text-white text-xs">{openCount} in progress</span>}
+    </button>
+  )
+}
 
 export function BackEntryMode() {
   const pathname = usePathname() || '/'
   const router = useRouter()
-  const { currentBusinessId, currentBusiness } = useBusinessPermissionsContext() as any
+  const { currentBusinessId, currentBusiness, switchBusiness } = useBusinessPermissionsContext() as any
   const [state, setState] = useState<BackEntryState | null>(null)
   const [ready, setReady] = useState(false)
   const [dialog, setDialog] = useState(false)
@@ -38,6 +66,9 @@ export function BackEntryMode() {
     setReady(true)
     // cleared only once the dialog is on screen: this component can mount twice while the page loads
     if (sessionStorage.getItem(OPEN_DIALOG_FLAG)) setDialog(true)
+    const open = () => setDialog(true)
+    window.addEventListener(OPEN_EVENT, open)
+    return () => window.removeEventListener(OPEN_EVENT, open)
   }, [])
 
   // The day must still be this user's and open (signed out, another cashier, submitted elsewhere)
@@ -55,6 +86,12 @@ export function BackEntryMode() {
     }).catch(() => {})
     return () => { gone = true }
   }, [state?.dayId])
+
+  // Business lock: if the current business changed some other way, put back the back-entry one
+  useEffect(() => {
+    if (!state || !currentBusinessId || currentBusinessId === state.businessId) return
+    switchBusiness?.(state.businessId).catch(() => {})
+  }, [state, currentBusinessId, switchBusiness])
 
   // Navigation lock: back entry stays on its POS page until Exit
   useEffect(() => {
@@ -94,16 +131,10 @@ export function BackEntryMode() {
     )
   }
 
+  // The button is in each POS's tools section (BackEntryButton); this renders the dialog it opens
   if (!isPosPath(pathname) || !currentBusinessId) return null
   return (
     <>
-      <button
-        onClick={() => setDialog(true)}
-        title="Record sales written on paper for a past date"
-        className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[55] px-3 py-2 rounded-full bg-amber-500 text-black text-sm font-semibold shadow-lg border border-amber-700 hover:bg-amber-400"
-      >
-        ⏪ Back entry
-      </button>
       {dialog && (
         <BackEntryStart
           businessId={currentBusinessId}
@@ -130,8 +161,81 @@ function Modal({ title, children, onClose }: { title: string; children: React.Re
   )
 }
 
+/** Month calendar for picking a back-entry date: dates already used or closed can't be picked; open ones continue. */
+function BackEntryCalendar({ minDate, maxDate, openDates, submittedDates, closedDates, selected, onPick, onContinue }: {
+  minDate: string; maxDate: string; openDates: Set<string>; submittedDates: Set<string>; closedDates: Set<string>
+  selected: string; onPick: (d: string) => void; onContinue: (d: string) => void
+}) {
+  const ym = (d: string) => d.slice(0, 7)
+  const [month, setMonth] = useState(ym(maxDate))
+  const shift = (n: number) => {
+    const [y, m] = month.split('-').map(Number)
+    const t = new Date(Date.UTC(y, m - 1 + n, 1))
+    setMonth(t.toISOString().slice(0, 7))
+  }
+  const [y, m] = month.split('-').map(Number)
+  const first = new Date(Date.UTC(y, m - 1, 1))
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  const lead = (first.getUTCDay() + 6) % 7 // weeks start on Monday
+  const cells: (string | null)[] = Array(lead).fill(null)
+  for (let d = 1; d <= daysInMonth; d++) cells.push(`${month}-${String(d).padStart(2, '0')}`)
+  const monthName = first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+
+  const kind = (d: string) =>
+    d < minDate || d > maxDate ? 'out'
+      : openDates.has(d) ? 'open'
+      : submittedDates.has(d) ? 'submitted'
+      : closedDates.has(d) ? 'closed'
+      : 'free'
+  const style: Record<string, string> = {
+    out: 'text-gray-300 dark:text-gray-600 cursor-not-allowed',
+    open: 'bg-amber-400 text-black font-bold ring-2 ring-amber-600 hover:bg-amber-300',
+    submitted: 'bg-green-100 dark:bg-green-900/40 text-green-800 dark:text-green-300 line-through cursor-not-allowed',
+    closed: 'bg-gray-200 dark:bg-gray-700 text-gray-500 dark:text-gray-400 line-through cursor-not-allowed',
+    free: 'hover:bg-amber-100 dark:hover:bg-amber-900/40',
+  }
+  const tip: Record<string, string> = {
+    out: 'Outside the back-entry range', open: 'In progress: click to continue',
+    submitted: 'Back-entry EOD already submitted', closed: 'Books closed for this date', free: 'Start back entry for this date',
+  }
+
+  return (
+    <div className="rounded-lg border border-gray-200 dark:border-gray-700 p-3">
+      <div className="flex items-center mb-2">
+        <button type="button" onClick={() => shift(-1)} disabled={month <= ym(minDate)} className="px-2 py-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-30">‹</button>
+        <div className="flex-1 text-center font-semibold">{monthName}</div>
+        <button type="button" onClick={() => shift(1)} disabled={month >= ym(maxDate)} className="px-2 py-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-30">›</button>
+      </div>
+      <div className="grid grid-cols-7 gap-1 text-center text-xs text-gray-500 mb-1">
+        {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => <div key={d}>{d}</div>)}
+      </div>
+      <div className="grid grid-cols-7 gap-1 text-center text-sm">
+        {cells.map((d, i) => {
+          if (!d) return <div key={i} />
+          const k = kind(d)
+          const usable = k === 'free' || k === 'open'
+          return (
+            <button
+              key={d} type="button" disabled={!usable} title={tip[k]}
+              onClick={() => (k === 'open' ? onContinue(d) : onPick(d))}
+              className={`py-1.5 rounded ${style[k]} ${selected === d && k === 'free' ? 'bg-blue-600 text-white hover:bg-blue-600' : ''}`}
+            >
+              {Number(d.slice(8))}
+            </button>
+          )
+        })}
+      </div>
+      <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2 text-xs text-gray-600 dark:text-gray-300">
+        <span><span className="inline-block w-3 h-3 rounded bg-amber-400 ring-1 ring-amber-600 align-middle mr-1" />In progress (click to continue)</span>
+        <span><span className="inline-block w-3 h-3 rounded bg-green-100 dark:bg-green-900/40 align-middle mr-1" />EOD submitted</span>
+        <span><span className="inline-block w-3 h-3 rounded bg-gray-200 dark:bg-gray-700 align-middle mr-1" />Books closed</span>
+      </div>
+    </div>
+  )
+}
+
 function BackEntryStart({ businessId, businessName, posPath, onClose }: { businessId: string; businessName: string; posPath: string; onClose: () => void }) {
-  const [info, setInfo] = useState<{ minDate: string; maxDate: string; openDays: Day[]; submittedDates: string[] } | null>(null)
+  const [info, setInfo] = useState<{ minDate: string; maxDate: string; openDays: Day[]; submittedDates: string[]; closedDates?: string[] } | null>(null)
   const [date, setDate] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -203,16 +307,18 @@ function BackEntryStart({ businessId, businessName, posPath, onClose }: { busine
       {info && (
         <div>
           <div className="font-semibold mb-2">Start a new date</div>
-          <div className="flex items-center gap-2">
-            <input type="date" value={date} min={info.minDate} max={info.maxDate} onChange={e => setDate(e.target.value)}
-              className="flex-1 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2" />
-            <button disabled={busy || !date || submitted.has(date)} onClick={() => start(date)}
+          <BackEntryCalendar
+            minDate={info.minDate} maxDate={info.maxDate}
+            openDates={new Set(info.openDays.map(d => d.businessDate))}
+            submittedDates={submitted}
+            closedDates={new Set(info.closedDates || [])}
+            selected={date} onPick={setDate} onContinue={d => { if (!busy) start(d) }}
+          />
+          <div className="flex items-center gap-2 mt-2">
+            <div className="flex-1 text-sm">{date ? <>Selected: <b>{longDate(date)}</b></> : <span className="text-gray-500">Pick a date (yesterday back to {longDate(info.minDate)})</span>}</div>
+            <button disabled={busy || !date} onClick={() => start(date)}
               className="px-3 py-2 rounded bg-amber-500 text-black font-semibold hover:bg-amber-400 disabled:opacity-50">Start</button>
           </div>
-          <p className="text-xs text-gray-500 mt-1">
-            Yesterday back to {longDate(info.minDate)} (90 days). Not a date whose back-entry EOD you submitted, or whose books are closed.
-          </p>
-          {date && submitted.has(date) && <p className="text-xs text-red-600 mt-1">You already submitted the back-entry EOD for {longDate(date)}.</p>}
         </div>
       )}
       {error && <p className="text-sm text-red-600">{error}</p>}

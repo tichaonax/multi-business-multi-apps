@@ -3,6 +3,7 @@
 
 // Force dynamic rendering for session-based pages
 export const dynamic = 'force-dynamic';
+import { BackEntryButton } from '@/components/pos/back-entry-mode'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { PosQuickLinks } from '@/components/pos/pos-quick-links'
 import { POSFinancialPanel } from '@/components/pos/POSFinancialPanel'
@@ -851,6 +852,11 @@ export default function UniversalPOS() {
           />
           </CollapsibleSection>
         )}
+
+        {/* MBM-396: back entry (sales written on paper), rarely used, so tucked in a collapsed section */}
+        <CollapsibleSection title="POS Tools" icon="🛠️">
+          <div className="flex gap-2 py-2 flex-wrap"><BackEntryButton /></div>
+        </CollapsibleSection>
 
         <UniversalPOSLayout
           products={products}

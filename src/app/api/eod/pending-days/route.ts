@@ -99,7 +99,67 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    return NextResponse.json({ data: pending })
+    // MBM-396: each date's cash and EcoCash sales (by sale date, like the preview step), and its
+    // back-entered sales, so the manager sees which days had sales and which were entered from paper.
+    const totals = new Map<string, { cash: number; ecocash: number; backCount: number; backTotal: number }>()
+    const backDays = new Map<string, string>()
+    if (candidateDates.length > 0) {
+      const windowStart = candidateDates[candidateDates.length - 1].start
+      const windowEnd = candidateDates[0].end
+      const [sales, days] = await Promise.all([
+        prisma.businessOrders.findMany({
+          where: {
+            businessId,
+            status: 'COMPLETED',
+            OR: [
+              { transactionDate: { gte: windowStart, lt: windowEnd } },
+              { transactionDate: null, createdAt: { gte: windowStart, lt: windowEnd } },
+            ],
+          },
+          select: { totalAmount: true, paymentMethod: true, transactionDate: true, createdAt: true, isManualEntry: true },
+        }),
+        prisma.backEntryDays.findMany({
+          where: { businessId, businessDate: { gte: windowStart, lt: windowEnd } },
+          select: { businessDate: true, status: true },
+        }),
+      ])
+      for (const o of sales) {
+        const d = (o.transactionDate ?? o.createdAt).toISOString().slice(0, 10)
+        const t = totals.get(d) ?? { cash: 0, ecocash: 0, backCount: 0, backTotal: 0 }
+        const amount = Number(o.totalAmount ?? 0)
+        if (o.paymentMethod === 'CASH') t.cash += amount
+        if (o.paymentMethod === 'ECOCASH') t.ecocash += amount
+        if (o.isManualEntry) { t.backCount++; t.backTotal += amount }
+        totals.set(d, t)
+      }
+      // Several cashiers can back-enter one date: show the least advanced status (OPEN < SUBMITTED < APPROVED)
+      const rank: Record<string, number> = { OPEN: 0, SUBMITTED: 1, APPROVED: 2 }
+      for (const b of days) {
+        const d = b.businessDate.toISOString().slice(0, 10)
+        const cur = backDays.get(d)
+        if (!cur || rank[b.status] < rank[cur]) backDays.set(d, b.status)
+      }
+      // A date with sales entered from paper must be offered for closing even without other orders
+      const listed = new Set(pending.map(p => p.date))
+      for (const c of candidateDates) {
+        if (!listed.has(c.date) && (totals.get(c.date)?.backCount ?? 0) > 0) pending.push({ date: c.date, dayOfWeek: c.dayOfWeek })
+      }
+      pending.sort((a, b) => b.date.localeCompare(a.date))
+    }
+    const round = (n: number) => Math.round(n * 100) / 100
+    const data = pending.map(p => {
+      const t = totals.get(p.date)
+      return {
+        ...p,
+        cashTotal: round(t?.cash ?? 0),
+        ecocashTotal: round(t?.ecocash ?? 0),
+        backEntry: t?.backCount || backDays.has(p.date)
+          ? { count: t?.backCount ?? 0, total: round(t?.backTotal ?? 0), status: backDays.get(p.date) ?? null }
+          : null,
+      }
+    })
+
+    return NextResponse.json({ data })
   } catch (err) {
     console.error('[GET /api/eod/pending-days]', err)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

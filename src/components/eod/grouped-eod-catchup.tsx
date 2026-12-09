@@ -8,7 +8,14 @@ import Link from 'next/link'
 interface PendingDay {
   date: string
   dayOfWeek: string
+  cashTotal?: number
+  ecocashTotal?: number
+  /** MBM-396: sales entered later from paper for this date */
+  backEntry?: { count: number; total: number; status: string | null } | null
 }
+
+const money = (n?: number) => `$${(Number(n) || 0).toFixed(2)}`
+const BACK_STATUS: Record<string, string> = { OPEN: 'cashier still entering', SUBMITTED: 'EOD submitted, waiting for approval', APPROVED: 'approved' }
 
 interface PreviewDay {
   date: string
@@ -208,12 +215,19 @@ export function GroupedEODCatchup({ businessId, cashAllocationPath, onClose }: P
               </div>
 
               <div className="rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden max-h-80 overflow-y-auto">
+                <div className="sticky top-0 z-10 flex items-center gap-3 px-4 py-2 text-xs font-semibold uppercase tracking-wide bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-b border-gray-200 dark:border-gray-700">
+                  <span className="w-4" />
+                  <span>Date</span>
+                  <span className="ml-auto w-24 text-right">Cash</span>
+                  <span className="w-24 text-right">EcoCash</span>
+                </div>
                 {pendingDays.map((day, idx) => (
                   <label
                     key={day.date}
                     className={`flex items-center gap-3 px-4 py-3 cursor-pointer transition-colors
                       ${idx > 0 ? 'border-t border-gray-100 dark:border-gray-700' : ''}
-                      ${selectedDates.has(day.date) ? 'bg-blue-50 dark:bg-blue-900/20' : 'bg-white dark:bg-gray-900 hover:bg-gray-50 dark:hover:bg-gray-800'}`}
+                      ${day.backEntry ? 'border-l-4 border-l-amber-500' : ''}
+                      ${selectedDates.has(day.date) ? 'bg-blue-50 dark:bg-blue-900/20' : day.backEntry ? 'bg-amber-50 dark:bg-amber-900/20 hover:bg-amber-100 dark:hover:bg-amber-900/30' : 'bg-white dark:bg-gray-900 hover:bg-gray-50 dark:hover:bg-gray-800'}`}
                   >
                     <input
                       type="checkbox"
@@ -226,6 +240,21 @@ export function GroupedEODCatchup({ businessId, cashAllocationPath, onClose }: P
                     </span>
                     <span className="text-sm font-mono text-gray-700 dark:text-gray-300">
                       {fmtDate(day.date)}
+                    </span>
+                    {day.backEntry && (
+                      <span
+                        title={`${day.backEntry.count} sale(s), ${money(day.backEntry.total)}, entered later from paper${day.backEntry.status ? ` (${BACK_STATUS[day.backEntry.status] ?? day.backEntry.status})` : ''}`}
+                        className="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-500 text-black whitespace-nowrap"
+                      >
+                        ⏪ Back entry
+                        {day.backEntry.status === 'APPROVED' ? ' ✓' : day.backEntry.status === 'SUBMITTED' ? ' · to approve' : day.backEntry.status === 'OPEN' ? ' · in progress' : ''}
+                      </span>
+                    )}
+                    <span className={`ml-auto w-24 text-right text-sm font-mono ${day.cashTotal ? 'text-gray-900 dark:text-gray-100 font-semibold' : 'text-gray-400 dark:text-gray-600'}`}>
+                      {money(day.cashTotal)}
+                    </span>
+                    <span className={`w-24 text-right text-sm font-mono ${day.ecocashTotal ? 'text-gray-900 dark:text-gray-100 font-semibold' : 'text-gray-400 dark:text-gray-600'}`}>
+                      {money(day.ecocashTotal)}
                     </span>
                   </label>
                 ))}
@@ -274,10 +303,17 @@ export function GroupedEODCatchup({ businessId, cashAllocationPath, onClose }: P
                 </tr>
               </thead>
               <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-100 dark:divide-gray-700">
-                {previewData.map(d => (
-                  <tr key={d.date}>
-                    <td className="px-4 py-2.5 font-medium text-gray-800 dark:text-gray-200">
+                {previewData.map(d => {
+                  const back = pendingDays.find(p => p.date === d.date)?.backEntry
+                  return (
+                  <tr key={d.date} className={back ? 'bg-amber-50 dark:bg-amber-900/20' : ''}>
+                    <td className={`px-4 py-2.5 font-medium text-gray-800 dark:text-gray-200 ${back ? 'border-l-4 border-l-amber-500' : ''}`}>
                       {fmtDate(d.date)}
+                      {back && (
+                        <span className="ml-2 px-2 py-0.5 rounded-full text-xs font-bold bg-amber-500 text-black whitespace-nowrap" title={`${back.count} sale(s), ${money(back.total)}, entered later from paper`}>
+                          ⏪ {back.count} back-entered · {money(back.total)}
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-2.5 text-right text-gray-600 dark:text-gray-400">
                       {d.orderCount}
@@ -289,7 +325,8 @@ export function GroupedEODCatchup({ businessId, cashAllocationPath, onClose }: P
                       {d.ecocashTotal > 0 ? `$${d.ecocashTotal.toFixed(2)}` : <span className="text-gray-400">—</span>}
                     </td>
                   </tr>
-                ))}
+                  )
+                })}
               </tbody>
               <tfoot className="bg-gray-50 dark:bg-gray-800">
                 <tr>

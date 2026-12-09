@@ -77,11 +77,21 @@ export async function GET(request: NextRequest) {
       orderBy: { businessDate: 'asc' },
     })
     const open = mine.filter(d => d.status === 'OPEN')
+    // Dates whose books the manager has closed (same rule as booksClosed): the calendar greys them out
+    const closed = await prisma.savedReports.findMany({
+      where: {
+        businessId,
+        reportDate: { gte: dbDate(range.minDate), lte: dbDate(range.maxDate) },
+        OR: [{ reportType: 'DAILY_BOOKS_CLOSE' }, { reportType: 'END_OF_DAY', isLocked: true }],
+      },
+      select: { reportDate: true },
+    })
     return NextResponse.json({
       success: true,
       ...range,
       openDays: await Promise.all(open.map(dayOut)),
       submittedDates: mine.filter(d => d.status !== 'OPEN').map(d => dateOf(d.businessDate)),
+      closedDates: [...new Set(closed.map(c => dateOf(c.reportDate)))],
     })
   } catch (error) {
     console.error('[pos/back-entry GET]', error)

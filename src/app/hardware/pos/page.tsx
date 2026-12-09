@@ -3,6 +3,7 @@
 
 // Force dynamic rendering for session-based pages
 export const dynamic = 'force-dynamic';
+import { BackEntryButton } from '@/components/pos/back-entry-mode'
 import { BusinessTypeRoute } from '@/components/auth/business-type-route'
 import { PosQuickLinks } from '@/components/pos/pos-quick-links'
 import { BusinessTypeRedirect } from '@/components/business-type-redirect'
@@ -351,6 +352,7 @@ export default function HardwarePOSPage() {
               <PosQuickLinks businessType="hardware" businessId={currentBusinessId} className="shrink-0 pt-0.5" />
               <CollapsibleSection className="flex-1 min-w-0" title="POS Tools" icon="🛠️">
               <div className="flex gap-2 py-2 flex-wrap">
+                <BackEntryButton />
                 {!isMobile && (
                   <button
                     onClick={async () => {

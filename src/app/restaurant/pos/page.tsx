@@ -6,6 +6,7 @@ export const dynamic = 'force-dynamic';
 // IMMEDIATE LOG - This will show as soon as the file is loaded
 console.log('🔥🔥🔥 [Restaurant POS] MODULE LOADED 🔥🔥🔥')
 
+import { BackEntryButton } from '@/components/pos/back-entry-mode'
 import { BusinessTypeRoute } from '@/components/auth/business-type-route'
 import { PosQuickLinks } from '@/components/pos/pos-quick-links'
 import { BusinessTypeRedirect } from '@/components/business-type-redirect'
@@ -3720,7 +3721,7 @@ export default function RestaurantPOS() {
                 >
                   Live POS
                 </button>
-                {/* MBM-396: Manual Entry replaced by back entry (the Back entry button) */}
+                {/* MBM-396: Manual Entry replaced by back entry */}
                 <button
                   onClick={() => setPosMode('meal_program')}
                   className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${
@@ -3732,6 +3733,7 @@ export default function RestaurantPOS() {
                   🍱 Meal Program
                 </button>
               </div>
+              <BackEntryButton />
               {scaleEnabled && (
                 <button
                   onClick={() => setScaleVisible(v => !v)}

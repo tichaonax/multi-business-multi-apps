@@ -1,5 +1,6 @@
 'use client'
 
+import { getBackEntry } from '@/lib/back-entry-client'
 import { useSession, signOut } from 'next-auth/react'
 import Link from 'next/link'
 import { useState, useEffect } from 'react'
@@ -98,6 +99,9 @@ export function MobileSidebar() {
   }
 
   const handleSelectBusiness = (businessId: string, businessType: string) => {
+    // MBM-396: refused while back entry is on for another business (switchBusiness says why)
+    const backEntry = getBackEntry()
+    if (backEntry && backEntry.businessId !== businessId) { switchBusiness(businessId).catch(() => {}); return }
     switchBusiness(businessId)
     setIsOpen(false)
     // Admin/management pages aren't scoped to one business type — stay put

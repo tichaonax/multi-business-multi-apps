@@ -3,6 +3,7 @@
 
 // Force dynamic rendering for session-based pages
 export const dynamic = 'force-dynamic';
+import { BackEntryButton } from '@/components/pos/back-entry-mode'
 import { Suspense } from 'react'
 import { PosQuickLinks } from '@/components/pos/pos-quick-links'
 import { useState, useRef, useEffect, useCallback } from 'react'
@@ -3196,7 +3197,8 @@ function GroceryPOSContent() {
       <PosQuickLinks businessType="grocery" businessId={currentBusinessId} className="shrink-0 pt-0.5" />
       <CollapsibleSection className="flex-1 min-w-0" title="POS Mode & Tools" icon="🛠️">
       <div className="flex flex-wrap items-center gap-2">
-        {/* MBM-396: the old Manual Entry toggle was replaced by back entry (the Back entry button) */}
+        {/* MBM-396: the old Manual Entry toggle was replaced by back entry */}
+        <BackEntryButton />
 
         {/* Scale toggle — hidden when integration is disabled */}
         {scaleEnabled && (

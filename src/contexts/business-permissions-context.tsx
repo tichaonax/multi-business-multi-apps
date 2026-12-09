@@ -9,6 +9,7 @@ import AdminSeedPromptModal from '@/components/admin/admin-seed-prompt-modal'
 import { BroadcastSync } from '@/lib/customer-display/broadcast-sync'
 import { getDefaultPagePath } from '@/lib/business-default-pages'
 import { syncLocalAgentActiveBusiness } from '@/lib/workstation-agents/local-agent-sync'
+import { getBackEntry } from '@/lib/back-entry-client'
 
 interface BusinessPermissionsContextType {
   currentBusinessId: string | null;
@@ -302,6 +303,12 @@ export function BusinessPermissionsProvider({ children }: BusinessPermissionsPro
   };
 
   const switchBusiness = async (businessId: string): Promise<void> => {
+    // MBM-396: back entry is tied to one business until the cashier exits it
+    const backEntry = getBackEntry();
+    if (backEntry && backEntry.businessId !== businessId) {
+      toast.error(`Back entry is on for ${backEntry.businessName}. Click "Exit back entry" before switching business.`);
+      throw new Error('Back entry is on');
+    }
     let membership = businesses.find((b) => b.businessId === businessId && b.isActive);
     
     // Check if trying to switch to an inactive business
