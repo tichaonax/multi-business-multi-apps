@@ -203,6 +203,10 @@ function destroyActiveWindows() {
   }
   if (mainWindow) {
     mainWindow.removeAllListeners('close')
+    // MBM-397: also 'closed' — Electron fires it again after the next server's
+    // windows exist, and its handler then hid the NEW customer display and
+    // dropped the reference to the NEW main window.
+    mainWindow.removeAllListeners('closed')
     mainWindow.destroy()
     mainWindow = null
   }
@@ -496,6 +500,7 @@ async function openServer(serverEntry) {
   })
 
   mainWindow.on('closed', () => {
+    if (mainWindow !== win) return // MBM-397: a replaced window — leave the new ones alone
     mainWindow = null
     if (customerWindow) {
       customerWindow.close()

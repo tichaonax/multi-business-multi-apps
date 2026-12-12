@@ -47,6 +47,9 @@ export default function HomePage() {
   // Auto-open customer display when logged in and business is selected
   useEffect(() => {
     if (status === 'loading' || !session || !currentBusinessId) return
+    // MBM-397: the POS app opens its own customer display on the second
+    // monitor — a popup here would be an extra window over the operator's screen.
+    if (window.electron?.isElectron) return
     // Don't re-open if the window is already open (guards against Strict Mode double-invoke)
     if (customerDisplayRef.current && !customerDisplayRef.current.closed) return
 
