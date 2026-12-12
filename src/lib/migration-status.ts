@@ -8,6 +8,8 @@
  */
 import { execFile } from 'child_process'
 import { join } from 'path'
+import { readFileSync, unlinkSync } from 'fs'
+import { tmpdir } from 'os'
 
 export interface DatabaseMigrationState {
   database: string // 'system', 'main' or an organization's slug
@@ -37,19 +39,32 @@ export function getMigrationStatus(): MigrationStatus | null {
 
 const script = () => join(process.cwd(), 'scripts', 'organizations-db.js')
 
-function run(args: string[], timeoutMs: number): Promise<{ code: number; out: string }> {
+function run(args: string[], timeoutMs: number): Promise<{ code: number; out: string; detail: string }> {
+  const started = Date.now()
   return new Promise(resolve => {
     execFile(process.execPath, [script(), ...args], { cwd: process.cwd(), env: process.env, timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024, windowsHide: true },
-      (err: any, stdout, stderr) => resolve({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, out: `${stdout || ''}${stderr || ''}` }))
+      (err: any, stdout, stderr) => resolve({
+        code: err ? (typeof err.code === 'number' ? err.code : 1) : 0,
+        out: `${stdout || ''}${stderr || ''}`,
+        // MBM-398: enough to tell why a check came back empty
+        detail: `exit ${err ? err.code ?? '?' : 0}${err?.signal ? `, signal ${err.signal}` : ''}${err?.killed ? ', killed' : ''}, ${Date.now() - started} ms, stdout ${String(stdout || '').length} / stderr ${String(stderr || '').length} chars`,
+      }))
   })
 }
 
 async function check(): Promise<MigrationStatus> {
-  const { code, out } = await run(['status', '--json'], 120_000)
-  const line = out.split(/\r?\n/).find(l => l.startsWith('{"upToDate"'))
-  if (!line) return { checkedAt: new Date().toISOString(), upToDate: false, databases: [], error: (out.trim() || `exit ${code}`).slice(-2000) }
-  const r = JSON.parse(line)
-  return { checkedAt: new Date().toISOString(), upToDate: !!r.upToDate, databases: r.databases }
+  // MBM-398: the result also comes back in a file — on prod the service got no stdout from this
+  const file = join(tmpdir(), `mbm-migration-status-${process.pid}-${Date.now()}.json`)
+  try {
+    const { out, detail } = await run(['status', '--json', '--out', file], 120_000)
+    let line: string | undefined
+    try { line = readFileSync(file, 'utf8') } catch { line = out.split(/\r?\n/).find(l => l.startsWith('{"upToDate"')) }
+    if (!line) return { checkedAt: new Date().toISOString(), upToDate: false, databases: [], error: `${detail}${out.trim() ? `: ${out.trim()}` : ''}`.slice(-2000) }
+    const r = JSON.parse(line)
+    return { checkedAt: new Date().toISOString(), upToDate: !!r.upToDate, databases: r.databases }
+  } finally {
+    try { unlinkSync(file) } catch { /* not written */ }
+  }
 }
 
 const behindText = (s: MigrationStatus) =>
@@ -63,6 +78,11 @@ export async function checkMigrationsAtStart({ catchUp }: { catchUp: boolean }):
     status = await check()
     if (status.upToDate) {
       console.log(`[Server] databases: all ${status.databases.length} up to date (${status.databases.map(d => `${d.database} ${d.applied}`).join(', ')})`)
+    } else if (status.error) {
+      // MBM-398: the check itself didn't run — not a sign a database is behind.
+      // The deploy migrated before this start (and stops if that fails), so
+      // re-running every migration here only held the port shut for minutes.
+      console.warn(`[Server] databases: the migration check could not run (${status.error}). Starting without a catch-up; npm run db:deploy migrates by hand.`)
     } else if (!catchUp) {
       console.warn(`[Server] databases BEHIND: ${behindText(status)}. Run: npm run db:deploy`)
     } else {

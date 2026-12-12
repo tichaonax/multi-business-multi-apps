@@ -156,7 +156,12 @@ async function main() {
   if (cmd === 'status') {
     const states = await migrationStates()
     const behind = states.some(x => x.missing || x.error)
-    if (process.argv.includes('--json')) console.log(JSON.stringify({ upToDate: !behind, databases: states }))
+    const json = JSON.stringify({ upToDate: !behind, databases: states })
+    // MBM-398: also to a file when asked — under prod's service the server got
+    // no stdout back from this (it then re-ran every migration at each start)
+    const outAt = process.argv.indexOf('--out')
+    if (outAt > 0 && process.argv[outAt + 1]) require('fs').writeFileSync(process.argv[outAt + 1], json)
+    if (process.argv.includes('--json')) console.log(json)
     else console.log(`${behind ? 'BEHIND' : 'OK'}  databases: ${states.map(stateLine).join(', ')}`)
     return behind ? 2 : 0
   }

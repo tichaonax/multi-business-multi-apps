@@ -255,11 +255,12 @@ if ($NoStart -or -not $svc) {
   Start-Service $Service
   Ok "service starting (it seeds reference data and checks the build: up to a few minutes)"
   $want = $new.version
-  $running = Running-Release $envFile 300
+  # MBM-398: 10 minutes, not 5 — prod's first start after a switch has taken longer than 5 every time
+  $running = Running-Release $envFile 600
   if ($running -ne $want) {
     Warn ("the server answers " + $(if ($running) { $running } else { "nothing" }) + ", not " + $want + ": restarting the service once")
     Restart-Service $Service -Force
-    $running = Running-Release $envFile 300
+    $running = Running-Release $envFile 600
     if ($running -ne $want) { Halt ("the server answers " + $(if ($running) { $running } else { "nothing" }) + ", not " + $want + ". Logs: $App\windows-service\daemon\*.log. rollback-release.ps1 puts the previous release back.") }
   }
   Ok "the server answers $running"
