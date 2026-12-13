@@ -286,6 +286,7 @@
     - [First Install on a Till (Administrator, Once)](#first-install-on-a-till-administrator-once)
     - [The R710 Agent Comes With the POS App](#the-r710-agent-comes-with-the-pos-app)
     - [Continue for Now (Admin PIN)](#continue-for-now-admin-pin)
+    - [Switching Servers (Ctrl+Shift+S)](#switching-servers-ctrlshifts)
     - [Shortcuts](#shortcuts)
     - [Troubleshooting Updates](#troubleshooting-updates)
 79. [Receipt History — Group by Day, Week, Month, Year, Salesperson or Payment](#79-receipt-history--group-by-day-week-month-year-salesperson-or-payment)
@@ -770,6 +771,8 @@ If your till has a second screen facing the customer, it shows:
 
 **How the second screen actually opens depends on how you're running the POS:**
 - **Desktop app (Electron) with a second monitor connected** — opens automatically, full screen, the moment the app starts. Nothing to click.
+  - The customer screen only ever shows the customer display. If the server won't show it yet, the screen shows a plain **👋 Welcome! Thank you for shopping with us** page. This happens, for example, when nobody is signed in yet and the till is enrolled to an organization that isn't licensed for the customer display. The display comes up by itself within about 5 seconds of someone signing in on the main screen. *(POS app 1.0.53)*
+  - The customer screen never opens extra windows. If you ever see a second customer display window over the main screen, the till's POS app is older than 1.0.53: update it (Section 78).
 
 > **Note on the desktop app window itself:** the main app window always runs maximized and cannot be resized or minimized — this is intentional on a till, so the app can't accidentally get hidden behind other windows or shrunk to an unusable size. The **✕ close** button still works normally; if you need to fully exit the app, close it and relaunch when needed.
 - **Desktop, plain browser** — never opens on its own. Click the **🖥️ Display** button at the top of the POS to open it (a one-time browser permission prompt appears the first time). Use this to test the customer display on a regular browser without installing the desktop app.
@@ -15864,6 +15867,17 @@ If an update can't be done right now (e.g. it fails, or the server is unreachabl
 
 - This lets **this session only** through. The screen comes back after the app is reopened.
 - Not available on POS app 1.0.37 or older.
+
+---
+
+### Switching Servers (Ctrl+Shift+S)
+
+Press **Ctrl+Shift+S** (or use **Server → Switch Server…**) to open the server list and pick another server.
+
+- **Switching signs you out of the server you're leaving.** When you come back to it later, you sign in again. The next person at the till can't pick up your session by switching back. *(POS app 1.0.53)*
+- Both screens close and reopen on the new server. The main screen shows its sign-in page.
+- The customer screen shows the customer display. If that server won't show it before someone signs in, the customer screen shows **Welcome!** until you sign in (see **Customer Display Screen**).
+- Closing the server list without picking a server keeps you where you were, still signed in.
 
 ---
 

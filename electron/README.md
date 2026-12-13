@@ -118,7 +118,9 @@ This Electron shell can be registered against several different app servers — 
 
 By default, a bare IP expands to `https://<ip>:8080` (this app's standard port). Use **Advanced: use a full URL instead** for a custom port or a server behind a different setup.
 
-**Switching servers:** click **Connect** next to any registered server, or use the **Server → Switch Server…** menu item (also bound to `Ctrl+Shift+S` / `Cmd+Shift+S`, which works even with the menu bar hidden in kiosk mode). Switching briefly tears down and recreates both windows — this is deliberate, not a bug, since a session partition can't be swapped on a live window without risking leaking state between servers.
+**Switching servers:** click **Connect** next to any registered server, or use the **Server → Switch Server…** menu item (also bound to `Ctrl+Shift+S` / `Cmd+Shift+S`, which works even with the menu bar hidden in kiosk mode). Switching briefly tears down and recreates both windows — this is deliberate, not a bug, since a session partition can't be swapped on a live window without risking leaking state between servers. Since 1.0.53 (MBM-399) switching also **signs out of the server being left** (NextAuth sign-out from the page, so the server marks the session ended, then that server's cookies are cleared), so switching back always asks for a sign-in.
+
+**Customer window (1.0.53, MBM-399):** it only ever shows `/customer-display`. It refuses `window.open`; a redirect or navigation elsewhere (e.g. `/unlicensed` before anyone signed in, when the till's enrolment is for an organization without the customer display licence) is cancelled and the local `renderer/customer-welcome.html` shows instead; every 5 s it retries the display once the main window is signed in.
 
 **Next launch automatically reopens whichever server was last used** — the picker only appears again if that server can't be reached (with the failure and its support contact shown right there), if it's been removed, or if you explicitly switch back to it.
 

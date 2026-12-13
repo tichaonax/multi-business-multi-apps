@@ -94,7 +94,8 @@ Till 1".
 
 B5. In the server list (Ctrl+Shift+S, or the app menu), the active server shows
 **Reopen**.
-**Expect:** Reopen reloads it, still "— Test Org B".
+**Expect:** Reopen reloads it, still "— Test Org B". From POS app 1.0.53 it also
+signs you out (sign in again).
 
 B6. In the browser, reload the Test Org B **Devices** tab.
 **Expect:** Test Till 1, POS_TILL, Active, enrolled today; the code shows as used.
@@ -117,6 +118,12 @@ C3. Optional: sign out, sign in with a Test Org B employee's card.
 
 C4. Optional, second monitor: add items to a cart.
 **Expect:** the customer display shows them.
+
+C5. Optional, second monitor (POS app 1.0.53+): Ctrl+Shift+S to another server,
+then back to this one.
+**Expect:** each server asks you to sign in again. The customer screen shows the
+customer display, or **Welcome!** until you sign in. It never shows a sign-in or
+"not licensed" page, and no extra display window appears over the main screen.
 
 C5. Sign out, sign in as the **HXI admin** on the same till.
 **Expect:** HXI. A signed-in person always gets their own organization; the
