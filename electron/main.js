@@ -212,6 +212,26 @@ function destroyActiveWindows() {
   }
 }
 
+// MBM-399: switching servers signs the user out of the one being left, so
+// switching back never resumes someone else's session. The sign-out runs in
+// the page (NextAuth's own, so the server marks the session ended); the
+// cookies are cleared either way, like closing the app does.
+async function signOutOfCurrentServer() {
+  const win = mainWindow
+  if (!win || win.isDestroyed()) return
+  const s = win.webContents.session
+  const signOut = win.webContents.executeJavaScript(`
+    fetch('/api/auth/csrf').then(r => r.json()).then(d => fetch('/api/auth/signout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ csrfToken: d.csrfToken, json: 'true' }),
+    })).then(() => true, () => false)
+  `).catch(() => false)
+  const ok = await Promise.race([signOut, new Promise((r) => setTimeout(() => r(false), 3000))])
+  await s.clearStorageData({ storages: ['cookies'] }).catch(() => {})
+  console.log(`[App] Signed out before switching server (${ok ? 'server notified' : 'cookies cleared'})`)
+}
+
 async function openServer(serverEntry) {
   if (!serverEntry) {
     showPicker()
@@ -231,6 +251,7 @@ async function openServer(serverEntry) {
   if (activeServerId) {
     await scaleService.disconnectAsync().catch(() => {})
   }
+  await signOutOfCurrentServer() // MBM-399
   destroyActiveWindows()
 
   const partition = partitionNameFor(serverEntry.id)
@@ -562,6 +583,37 @@ function createCustomerWindow(serverEntry, secondary, partition) {
   const terminalId = process.env.TERMINAL_ID || `terminal-${Date.now()}`
   const displayUrl = `${serverEntry.url}/customer-display?terminalId=${terminalId}`
   customerWindow.loadURL(displayUrl)
+
+  // MBM-399: the customer screen never opens windows of its own (a page that
+  // isn't the display would otherwise put a popup over the operator's screen)
+  const cw = customerWindow
+  cw.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  // ...and never shows anything but the display: when the server sends it
+  // elsewhere (e.g. "not licensed" before anyone signed in, when the till's
+  // enrolment is for another organization), a plain local Welcome screen
+  // shows instead, and the display is tried again once someone is signed in
+  // on the main window (checked every 5 s).
+  const welcome = () => cw.loadFile(path.join(__dirname, 'renderer', 'customer-welcome.html')).catch(() => {})
+  const pathOf = (url) => { try { const u = new URL(url); return u.protocol === 'file:' ? null : u.pathname } catch { return null } }
+  const leaveDisplay = (event, url) => {
+    const p = pathOf(url)
+    if (p === null || p === '/customer-display') return
+    event.preventDefault()
+    welcome()
+  }
+  cw.webContents.on('will-redirect', leaveDisplay)
+  cw.webContents.on('will-navigate', leaveDisplay)
+  const watch = setInterval(() => {
+    if (cw.isDestroyed()) return clearInterval(watch)
+    if (cw.webContents.isLoading()) return
+    const here = pathOf(cw.webContents.getURL())
+    if (here === '/customer-display') return
+    if (here !== null) return welcome() // a page the app moved to by itself
+    const mainPath = mainWindow && !mainWindow.isDestroyed() ? pathOf(mainWindow.webContents.getURL()) : null
+    const signedIn = mainPath !== null && mainPath !== '/' && !mainPath.startsWith('/auth')
+    if (signedIn) cw.loadURL(displayUrl).catch(() => {})
+  }, 5000)
+  cw.on('closed', () => clearInterval(watch))
 
   customerWindow.webContents.on('did-finish-load', () => {
     setTimeout(() => {

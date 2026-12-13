@@ -49,7 +49,9 @@ export default function HomePage() {
     if (status === 'loading' || !session || !currentBusinessId) return
     // MBM-397: the POS app opens its own customer display on the second
     // monitor — a popup here would be an extra window over the operator's screen.
-    if (window.electron?.isElectron) return
+    // MBM-399: also its customer window (no preload there, but every POS app
+    // window sends MBM-POS/<version> in its user agent)
+    if (window.electron?.isElectron || /MBM-POS\//.test(navigator.userAgent)) return
     // Don't re-open if the window is already open (guards against Strict Mode double-invoke)
     if (customerDisplayRef.current && !customerDisplayRef.current.closed) return
 
