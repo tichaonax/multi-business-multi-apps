@@ -215,6 +215,8 @@ export const RESTORE_ORDER = [
   'cashAllocationReports',      // depends on businesses + groupedEODRuns
   'cashAllocationLineItems',    // depends on cashAllocationReports + expenseAccountDeposits
   'cashBucketEntries',          // depends on businesses + users
+  'internalLoans',              // MBM-403: depends on businesses + expenseAccounts
+  'internalLoanRepayments',     // MBM-403: depends on internalLoans
   'pettyCashRequests',          // depends on businesses + expenseAccounts + expenseAccountDeposits + expenseAccountPayments
   'pettyCashTransactions',      // depends on pettyCashRequests + expenseAccountPayments
   'paymentReversalLogs',        // depends on businesses + users + pettyCashRequests

@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma'
 import { getServerUser } from '@/lib/get-server-user'
 import { isSystemAdmin } from '@/lib/permission-utils'
 import { emitNotification } from '@/lib/notifications/notification-emitter'
+import { getCashBucketBalance } from '@/lib/internal-loans'
+import { createAuditLog } from '@/lib/audit'
 
 // Helper: check if user has a named system permission
 async function hasSystemPermission(userId: string, permissionName: string): Promise<boolean> {
@@ -119,8 +121,17 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // MBM-403: record whether the drawer / wallet was short when submitted (never blocks)
+    let shortAtRequest: number | null = null
+    try {
+      const available = await getCashBucketBalance(prisma, businessId, paymentChannel === 'ECOCASH' ? 'ECOCASH' : 'CASH')
+      const short = Math.round((Number(requestedAmount) - available) * 100) / 100
+      shortAtRequest = short > 0 ? short : null
+    } catch (e) { console.error('MBM-403 petty cash shortAtRequest:', e) }
+
     const newRequest = await prisma.pettyCashRequests.create({
       data: {
+        shortAtRequest,
         businessId,
         expenseAccountId: expenseAccount.id,
         requestedBy: user.id,
@@ -150,10 +161,21 @@ export async function POST(request: NextRequest) {
       userIds: notifyIds,
       type: 'PETTY_CASH_SUBMITTED',
       title: priority === 'URGENT' ? '🚨 Urgent Petty Cash Request' : 'Petty Cash Request',
-      message: `${urgentPrefix}${user.name} requested $${Number(requestedAmount).toFixed(2)} for ${purpose.trim()} [${channel}]`,
+      message: `${urgentPrefix}${user.name} requested $${Number(requestedAmount).toFixed(2)} for ${purpose.trim()} [${channel}]` + (shortAtRequest != null ? ` ⚠️ funds short by $${shortAtRequest.toFixed(2)}` : ''),
       linkUrl: '/petty-cash',
-      metadata: { requestId: newRequest.id, priority: priority === 'URGENT' ? 'URGENT' : 'NORMAL', paymentChannel: paymentChannel === 'ECOCASH' ? 'ECOCASH' : 'CASH' },
+      metadata: { requestId: newRequest.id, shortAtRequest, priority: priority === 'URGENT' ? 'URGENT' : 'NORMAL', paymentChannel: paymentChannel === 'ECOCASH' ? 'ECOCASH' : 'CASH' },
     })
+
+    if (shortAtRequest != null) {
+      await createAuditLog({
+        userId: user.id,
+        action: 'EXPENSE_REQUEST_FUNDS_SHORT',
+        entityType: 'PettyCashRequest',
+        entityId: newRequest.id,
+        businessId,
+        newValues: { requestedAmount: Number(requestedAmount), shortAtRequest, paymentChannel: newRequest.paymentChannel },
+      }).catch(e => console.error('MBM-403 audit (petty cash short):', e))
+    }
 
     return NextResponse.json(
       { success: true, message: 'Petty cash request submitted', data: { request: formatRequest(newRequest as any) } },
@@ -171,6 +193,7 @@ function formatRequest(r: any) {
     businessId: r.businessId,
     business: r.business,
     expenseAccountId: r.expenseAccountId,
+    shortAtRequest: r.shortAtRequest != null ? Number(r.shortAtRequest) : null,
     expenseAccount: r.expenseAccount,
     requestedBy: r.requestedBy,
     requester: r.requester,

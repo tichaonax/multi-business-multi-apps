@@ -13,6 +13,8 @@ import { canUserViewAccount, canUserWriteAccount, getUserGrantLevel } from '@/li
 import { v4 as uuidv4 } from 'uuid'
 import { getServerUser } from '@/lib/get-server-user'
 import { emitNotification } from '@/lib/notifications/notification-emitter'
+import { shortAtRequest } from '@/lib/internal-loans'
+import { createAuditLog } from '@/lib/audit'
 
 /**
  * GET /api/expense-account/[accountId]/payments
@@ -386,7 +388,10 @@ export async function POST(
 
     // REQUEST flow: personal accounts, single payment only (not a true multi-payment batch)
     const isRequestFlow = !isMultiPaymentBatch && isPersonalAccount && body.requestCashierApproval === true
-    const defaultPaymentStatus = isRequestFlow ? 'REQUEST' : (isPersonalAccount || user.role === 'admin') ? 'SUBMITTED' : 'QUEUED'
+    // MBM-403: expenses entered from the paper book always go through approval on a
+    // business account (admins too), so the approver can say where the money came from
+    const isPaperEntry = body.paperEntry === true && !isPersonalAccount
+    const defaultPaymentStatus = isRequestFlow ? 'REQUEST' : isPaperEntry ? 'QUEUED' : (isPersonalAccount || user.role === 'admin') ? 'SUBMITTED' : 'QUEUED'
     // Skip balance debit for QUEUED (EOD) and REQUEST (cashier-assisted) flows
     const isQueuedFlow = defaultPaymentStatus === 'QUEUED' || isRequestFlow
     const paymentsToCreate = isBatch ? body.payments : [body]
@@ -724,6 +729,14 @@ export async function POST(
       }
     }
 
+    // MBM-403: record whether funds were short when the request was submitted (never blocks)
+    const shortByIndex: (number | null)[] = []
+    if (defaultPaymentStatus === 'QUEUED' && account.businessId) {
+      for (const p of paymentsToCreate) {
+        shortByIndex.push(await shortAtRequest(accountId, account.businessId, Number(p.amount), p.paymentChannel))
+      }
+    }
+
     // Create payments in transaction
     const result = await prisma.$transaction(async (tx) => {
       const createdPayments = []
@@ -788,6 +801,9 @@ export async function POST(
               : undefined,
             // MBM-347: the vehicle cost waits on the payment until it is approved
             vehicleCost: (toPaymentVehicleCost(payment.vehicleExpense) as any) ?? undefined,
+            shortAtRequest: shortByIndex[paymentsToCreate.indexOf(payment)] ?? null,
+            // MBM-403: entered later than its date (from the paper book); createdAt/createdBy keep when and who
+            isBackdated: isPaperEntry || paymentDate.toISOString().split('T')[0] < new Date().toISOString().split('T')[0],
           },
           include: {
             payeeUser: {
@@ -906,6 +922,21 @@ export async function POST(
 
       return { payments: createdPayments }
     })
+
+    // MBM-403: audit requests submitted while funds were short
+    for (let i = 0; i < result.payments.length; i++) {
+      const short = shortByIndex[i]
+      if (short == null) continue
+      const p: any = result.payments[i]
+      await createAuditLog({
+        userId: user.id,
+        action: 'EXPENSE_REQUEST_FUNDS_SHORT',
+        entityType: 'ExpenseAccountPayment',
+        entityId: p.id,
+        businessId: account.businessId ?? undefined,
+        newValues: { expenseAccountId: accountId, amount: Number(p.amount), shortAtRequest: short, paymentChannel: p.paymentChannel },
+      }).catch(e => console.error('MBM-403 audit (request short):', e))
+    }
 
     // MBM-271: initial reminder for any opt-in advance payments just created
     try {

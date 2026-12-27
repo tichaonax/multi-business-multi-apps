@@ -288,6 +288,10 @@ interface PaymentFormProps {
   }
   batchRefreshKey?: number
   ecocashEnabled?: boolean
+  // MBM-403: business account: payments queue for the cashier's approval, so a low
+  // balance must not stop the request (funds are checked — and can be borrowed — at approval)
+  queuesForApproval?: boolean
+  allowPaperEntry?: boolean // MBM-403: business account: offer "Entering expenses from the paper book"
 }
 
 function getDefaultDomainName(businessType: string): string {
@@ -317,6 +321,8 @@ export function PaymentForm({
   accountInfo,
   batchRefreshKey = 0,
   ecocashEnabled = false,
+  queuesForApproval: queuesForApprovalProp = false,
+  allowPaperEntry = false,
 }: PaymentFormProps) {
   const isPersonalAccount = accountType === 'PERSONAL' || !businessId
   const customAlert = useAlert()
@@ -329,6 +335,9 @@ export function PaymentForm({
   const [loadingSubcategories, setLoadingSubcategories] = useState(false)
   const [loadingSubSubcategories, setLoadingSubSubcategories] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [paperEntry, setPaperEntry] = useState(false) // MBM-403: entering expenses from the paper book
+  // paper entries always queue for approval (admins too)
+  const queuesForApproval = queuesForApprovalProp || (allowPaperEntry && paperEntry)
   const [showIndividualModal, setShowIndividualModal] = useState(false)
   const [showSupplierModal, setShowSupplierModal] = useState(false)
   const [showContractorModal, setShowContractorModal] = useState(false)
@@ -768,7 +777,8 @@ export function PaymentForm({
     const availableBalance = calculateAvailableBalance()
 
     // Check if adding this payment would cause negative balance
-    if (amount > availableBalance) {
+    // (MBM-403: not for requests that queue for approval — funds are checked there)
+    if (!queuesForApproval && amount > availableBalance) {
       customAlert({
         title: 'Insufficient Funds',
         description: `Adding this payment would exceed available balance. Available: ${formatCurrency(availableBalance)}. You can add funds before continuing.`
@@ -922,7 +932,7 @@ export function PaymentForm({
     }
 
     const totalAmount = batchPayments.reduce((sum, p) => sum + p.amount, 0)
-    if (totalAmount > currentBalance) {
+    if (!queuesForApproval && totalAmount > currentBalance) {
       customAlert({
         title: 'Insufficient Funds',
         description: `Batch total (${formatCurrency(totalAmount)}) exceeds account balance (${formatCurrency(currentBalance)})`
@@ -975,7 +985,7 @@ export function PaymentForm({
           'Content-Type': 'application/json',
         },
         credentials: 'include',
-        body: JSON.stringify({ payments: paymentsPayload }),
+        body: JSON.stringify({ payments: paymentsPayload, ...(paperEntry ? { paperEntry: true } : {}) }),
       })
 
       const data = await response.json()
@@ -1147,7 +1157,8 @@ export function PaymentForm({
 
   const availableBalance = calculateAvailableBalance()
   const totalBatchAmount = batchPayments.reduce((sum, p) => sum + p.amount, 0)
-  const hasInsufficientFunds = availableBalance < 0
+  // MBM-403: a request that queues for approval is never blocked by a low balance
+  const hasInsufficientFunds = availableBalance < 0 && !queuesForApproval
 
   // Show loading overlay while categories are loading
   if (loadingCategories) {
@@ -1722,6 +1733,22 @@ export function PaymentForm({
               <p className="text-xs text-red-500 mt-1">Urgent requests are prioritised by the cashier.</p>
             )}
           </div>
+
+          {/* MBM-403: expenses written in the paper book, entered later under their own dates */}
+          {allowPaperEntry && (
+            <label className="flex items-start gap-2 p-3 rounded-lg border border-yellow-300 dark:border-yellow-700 bg-yellow-50 dark:bg-yellow-900/20 cursor-pointer">
+              <input type="checkbox" checked={paperEntry} onChange={e => setPaperEntry(e.target.checked)} className="mt-0.5" />
+              <span className="text-sm text-gray-800 dark:text-gray-200">
+                <span className="font-medium">📒 Entering expenses from the paper book</span>
+                {paperEntry && (
+                  <span className="block text-xs text-gray-600 dark:text-gray-400 mt-0.5">
+                    Give each one the date written in the book and add them all to the batch. They go to the cashier for
+                    approval, who says where the money came from (the cash drawer, or e.g. the rent money — recorded as a loan).
+                  </span>
+                )}
+              </span>
+            </label>
+          )}
 
           {/* Available Balance Display */}
           <div className={`p-4 rounded-lg ${availableBalance < 0 ? 'bg-red-50 dark:bg-red-900/10 border-2 border-red-500' : 'bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800'}`}>

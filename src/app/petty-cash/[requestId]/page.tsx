@@ -14,6 +14,7 @@ import { CreateContractorPayeeModal } from '@/components/expense-account/create-
 import { SupplierEditor } from '@/components/suppliers/supplier-editor'
 import { formatDateTimeZim } from '@/lib/date-utils'
 import { generatePettyCashVoucher } from '@/lib/pdf-utils'
+import { FundsShortPanel, type FundsShortData, type BorrowPlanLine } from '@/components/expense-account/funds-short-panel'
 
 const STATUS_STYLES: Record<string, string> = {
   PENDING:   'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
@@ -181,6 +182,9 @@ export default function PettyCashDetailPage() {
 
   // Bucket balances for the request's business (cash + ecocash separate)
   const [bucketBalance, setBucketBalance] = useState<number | null>(null)
+  const [fundsShort, setFundsShort] = useState<FundsShortData | null>(null) // MBM-403
+  // MBM-403: the amount + signature that came back short, re-sent with the borrowing plan
+  const [shortApproval, setShortApproval] = useState<{ amount: number; signature: string | null } | null>(null)
   const [ecocashBucketBalance, setEcocashBucketBalance] = useState<number | null>(null)
 
   // Record Spend modal state
@@ -468,22 +472,36 @@ export default function PettyCashDetailPage() {
 
   async function handleApprove(e: React.FormEvent) {
     e.preventDefault()
-    if (Number(approvedAmount) <= 0) { toast.error('Enter a valid approved amount'); return }
+    await submitApprove()
+  }
+
+  async function submitApprove(borrow?: BorrowPlanLine[]) {
+    const amount = borrow && shortApproval ? shortApproval.amount : Number(approvedAmount)
+    if (amount <= 0) { toast.error('Enter a valid approved amount'); return }
     setApproving(true)
     try {
-      const signatureDataURL = getSignatureDataURL()
+      const signatureDataURL = borrow && shortApproval ? shortApproval.signature : getSignatureDataURL()
       const res = await fetch(`/api/petty-cash/requests/${requestId}/approve`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
-          approvedAmount: Number(approvedAmount),
+          approvedAmount: amount,
           ...(signatureDataURL ? { signatureData: signatureDataURL } : {}),
+          ...(borrow ? { borrow } : {}),
         }),
       })
       const json = await res.json()
+      // MBM-403: cash short: let the approver cover it from the business's other accounts
+      if (res.status === 409 && json.code === 'FUNDS_SHORT') {
+        setFundsShort(json)
+        setShortApproval({ amount, signature: signatureDataURL ?? null })
+        return
+      }
       if (!res.ok) throw new Error(json.error || 'Failed to approve')
-      toast.push(`Request approved for ${fmt(Number(approvedAmount))}`, { type: 'success' })
+      setFundsShort(null)
+      setShortApproval(null)
+      toast.push(borrow ? json.message : `Request approved for ${fmt(amount)}`, { type: 'success' })
       setShowApprove(false)
       clearSignature()
       fetchDetail()
@@ -846,6 +864,9 @@ export default function PettyCashDetailPage() {
           <div>
             <p className="text-gray-500 dark:text-gray-400">Requested amount</p>
             <p className="font-medium text-lg text-gray-900 dark:text-gray-100">{fmt(req.requestedAmount)}</p>
+            {req.shortAtRequest != null && req.shortAtRequest > 0 && (
+              <p className="text-xs text-orange-600 dark:text-orange-400">⚠️ Funds were short by {fmt(req.shortAtRequest)} when requested</p>
+            )}
           </div>
           <div>
             <p className="text-gray-500 dark:text-gray-400">Approved amount</p>
@@ -1098,7 +1119,7 @@ export default function PettyCashDetailPage() {
                       </div>
                       {!sufficient && (
                         <p className="text-xs text-red-600 dark:text-red-400 mt-0.5">
-                          {isEcocashRequest ? 'Insufficient EcoCash funds — top up EcoCash wallet first' : 'Insufficient — add EOD cash before approving'}
+                          {isEcocashRequest ? 'Insufficient EcoCash funds — top up EcoCash wallet first' : "Not enough cash — when you approve you can cover it from this business's other accounts"}
                         </p>
                       )}
                     </div>
@@ -1146,8 +1167,8 @@ export default function PettyCashDetailPage() {
                   <button type="button" onClick={() => { setShowApprove(false); clearSignature() }} className="flex-1 px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">Cancel</button>
                   <button
                     type="submit"
-                    disabled={approving || (() => { const b = isEcocashRequest ? ecocashBucketBalance : bucketBalance; return b !== null && b < Number(approvedAmount || 0) })()}
-                    title={(() => { const b = isEcocashRequest ? ecocashBucketBalance : bucketBalance; return b !== null && b < Number(approvedAmount || 0) ? (isEcocashRequest ? 'Insufficient EcoCash funds' : 'Insufficient cash in bucket — add EOD cash first') : undefined })()}
+                    disabled={approving || (isEcocashRequest && ecocashBucketBalance !== null && ecocashBucketBalance < Number(approvedAmount || 0))}
+                    title={isEcocashRequest && ecocashBucketBalance !== null && ecocashBucketBalance < Number(approvedAmount || 0) ? 'Insufficient EcoCash funds' : undefined}
                     className="flex-1 px-4 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {approving ? 'Processing...' : 'Approve & Issue'}
@@ -1613,6 +1634,14 @@ export default function PettyCashDetailPage() {
         onSubmit={handleCreateSpendSubSubcategory}
         loading={creatingSubItem}
       />
+      {fundsShort && (
+        <FundsShortPanel
+          data={fundsShort}
+          submitting={approving}
+          onCancel={() => { setFundsShort(null); setShortApproval(null) }}
+          onConfirm={plan => submitApprove(plan)}
+        />
+      )}
     </ContentLayout>
   )
 }

@@ -741,6 +741,10 @@ export async function createCleanBackup(
   // Include ALL payments (including generic ones with payeeBusinessId=null)
   businessData.expenseAccountPayments = await prisma.expenseAccountPayments.findMany()
 
+  // MBM-403: borrowing between a business's own accounts (internal loans + repayments)
+  businessData.internalLoans = await prisma.internalLoans.findMany()
+  businessData.internalLoanRepayments = await prisma.internalLoanRepayments.findMany()
+
   // businessId is nullable here too (MBM-304 follow-up audit) — same OR-null fix.
   businessData.expensePaymentVouchers = await prisma.expensePaymentVouchers.findMany({
     where: { OR: [{ businessId: { in: businessIds } }, { businessId: null }] }
@@ -2025,7 +2029,8 @@ export async function createCleanBackup(
     // 6.52.0 (2026-11-15): MBM-333 comboPaymentRequestReturns.
     // 6.53.0 (2026-11-28): MBM-360 userPageVisits.
     // 6.54.0 (2026-11-29): MBM-371 inventoryAlertAcknowledgements.
-    schemaVersion: '6.56.0', // MBM-396: backEntryDays
+    // 6.56.0 (2026-12-09): MBM-396 backEntryDays.
+    schemaVersion: '6.57.0', // MBM-403: internalLoans, internalLoanRepayments
     checksums: {
       businessData: businessDataChecksum,
       deviceData: deviceDataChecksum

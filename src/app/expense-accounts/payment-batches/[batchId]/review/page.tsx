@@ -1,13 +1,14 @@
 'use client'
 export const dynamic = 'force-dynamic'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { ContentLayout } from '@/components/layout/content-layout'
 import { useToastContext } from '@/components/ui/toast'
 import { generatePaymentBatchVoucher } from '@/lib/pdf-utils'
 import { ExpensePaymentVoucherModal, PaymentSummary } from '@/components/expense-account/expense-payment-voucher-modal'
+import { FundsShortPanel, type FundsShortData, type BorrowPlanLine } from '@/components/expense-account/funds-short-panel'
 
 interface CashBucketAllocation { accountName: string; amount: number }
 interface CashBucketBreakdown {
@@ -76,6 +77,9 @@ interface BatchPayment {
   paymentChannel?: string
   priority?: string
   paymentType?: string
+  shortAtRequest?: number | null // MBM-403
+  isBackdated?: boolean // MBM-403: entered from the paper book
+  paymentDate?: string
   creator: { id: string; name: string } | null
   createdAt: string
 }
@@ -92,6 +96,8 @@ interface Batch {
   reviewer: { name: string } | null
   reviewedAt: string | null
   businessAccountBalance: number | null
+  canBorrow?: boolean // MBM-403
+  lenders?: { id: string; accountName: string; available: number }[]
   payments: BatchPayment[]
 }
 
@@ -144,6 +150,12 @@ export default function BatchReviewPage() {
   const [approved, setApproved] = useState<Set<string>>(new Set())
   const [rejected, setRejected] = useState<Set<string>>(new Set())
   const [submitting, setSubmitting] = useState(false)
+  const [fundsShort, setFundsShort] = useState<FundsShortData | null>(null) // MBM-403
+  // MBM-403: the decisions that came back short, re-sent with the borrowing plan
+  // (a background reload of the batch clears the on-screen selection)
+  const [shortDecisions, setShortDecisions] = useState<{ approvedPaymentIds: string[]; rejectedPaymentIds: string[]; paidFrom: Record<string, string> } | null>(null)
+  // MBM-403: paper expense id -> account it was paid from back then (absent = cash drawer)
+  const [paidFrom, setPaidFrom] = useState<Record<string, string>>({})
   const [globalRejectionReason, setGlobalRejectionReason] = useState('')
   const [rejectionReasons, setRejectionReasons] = useState<Record<string, string>>({})
 
@@ -163,17 +175,22 @@ export default function BatchReviewPage() {
   const [batchVoucherStatuses, setBatchVoucherStatuses] = useState<Record<string, 'pending' | 'created' | 'skipped'>>({})
   const [batchVoucherItem, setBatchVoucherItem] = useState<BatchPayment | null>(null)
 
+  // MBM-403: the toast value changes with every message; keeping it out of load's
+  // dependencies stops a toast from reloading the batch and clearing the selection
+  const toastRef = useRef(toast)
+  toastRef.current = toast
   const load = useCallback(async () => {
     setLoading(true)
     try {
       const res = await fetch(`/api/eod-payment-batches/${batchId}`, { credentials: 'include' })
       const json = await res.json()
-      if (!res.ok) { toast.error(json.error || 'Failed to load'); return }
+      if (!res.ok) { toastRef.current.error(json.error || 'Failed to load'); return }
       const b: Batch = json.data
       setBatch(b)
       // Default: no decisions made — cashier must explicitly approve or reject each one
       setApproved(new Set())
       setRejected(new Set())
+      setPaidFrom({})
       // Pre-fill ad-hoc account picker with first account
       if (b.payments.length > 0 && b.payments[0].expenseAccount) {
         setAdHocForm(f => ({ ...f, expenseAccountId: b.payments[0].expenseAccount!.id }))
@@ -181,7 +198,7 @@ export default function BatchReviewPage() {
     } finally {
       setLoading(false)
     }
-  }, [batchId, toast])
+  }, [batchId])
 
   useEffect(() => {
     if (status === 'unauthenticated') { router.push('/auth/signin'); return }
@@ -234,8 +251,16 @@ export default function BatchReviewPage() {
     setApproved(prev => { const n = new Set(prev); n.delete(id); return n })
   }
 
-  async function handleSubmitReview() {
+  async function handleSubmitReview(borrowArg?: unknown) {
     if (submitting) return
+    const borrow = Array.isArray(borrowArg) ? (borrowArg as BorrowPlanLine[]) : undefined
+    const decisions = borrow && shortDecisions
+      ? shortDecisions
+      : {
+          approvedPaymentIds: [...approved],
+          rejectedPaymentIds: rejectedPayments.map(p => p.id),
+          paidFrom: Object.fromEntries(Object.entries(paidFrom).filter(([id, acc]) => acc && approved.has(id))),
+        }
     setSubmitting(true)
     try {
       const res = await fetch(`/api/eod-payment-batches/${batchId}/review`, {
@@ -243,27 +268,36 @@ export default function BatchReviewPage() {
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
-          approvedPaymentIds: [...approved],
-          rejectedPaymentIds: rejectedPayments.map(p => p.id),
+          ...decisions,
           globalRejectionReason: (globalRejectionReason.startsWith('__custom:')
             ? globalRejectionReason.replace('__custom:', '')
             : globalRejectionReason).trim() || undefined,
           rejectionReasons,
+          ...(borrow ? { borrow } : {}),
         }),
       })
       const json = await res.json()
+      // MBM-403: funds short: let the approver cover it from the business's other accounts
+      if (res.status === 409 && json.code === 'FUNDS_SHORT') { setFundsShort(json); setShortDecisions(decisions); return }
       if (!res.ok) { toast.error(json.error || 'Failed to submit review'); return }
-
-      const deferredCount = undecidedPayments.length
-      toast.push(
-        `${approvedPayments.length} approved, ${rejectedPayments.length} rejected${deferredCount > 0 ? `, ${deferredCount} deferred to next EOD` : ''}`,
-        { type: 'success' }
-      )
+      setFundsShort(null)
+      setShortDecisions(null)
+      // Use the decisions actually sent (MBM-403: the on-screen selection may have been reset meanwhile)
+      const approvedSent = pendingPayments.filter(p => decisions.approvedPaymentIds.includes(p.id))
+      if (json.data?.loans?.length) {
+        toast.push(json.message, { type: 'success' })
+      } else {
+        const deferredCount = undecidedPayments.length
+        toast.push(
+          `${approvedPayments.length} approved, ${rejectedPayments.length} rejected${deferredCount > 0 ? `, ${deferredCount} deferred to next EOD` : ''}`,
+          { type: 'success' }
+        )
+      }
 
       // Capture approved payments for per-payment voucher panel before load() resets state
-      if (approvedPayments.length > 0) {
-        setBatchVoucherPayments(approvedPayments)
-        setBatchVoucherStatuses(Object.fromEntries(approvedPayments.map(p => [p.id, 'pending' as const])))
+      if (approvedSent.length > 0) {
+        setBatchVoucherPayments(approvedSent)
+        setBatchVoucherStatuses(Object.fromEntries(approvedSent.map(p => [p.id, 'pending' as const])))
       }
 
       load()
@@ -417,7 +451,7 @@ export default function BatchReviewPage() {
         {/* Insufficient balance warnings */}
         {!isLocked && cashBoxBalance !== null && cashBoxBalance < totalCashApproved && totalCashApproved > 0 && (
           <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-700 rounded-lg p-3 text-sm text-red-700 dark:text-red-300">
-            ⚠️ 💵 Cash bucket ({fmt(cashBoxBalance)}) is insufficient for cash approvals ({fmt(totalCashApproved)}). Uncheck some cash items or add EOD cash.
+            ⚠️ 💵 Cash bucket ({fmt(cashBoxBalance)}) is insufficient for cash approvals ({fmt(totalCashApproved)}). When you submit you can cover the shortfall from this business's other accounts, or uncheck some cash items.
           </div>
         )}
         {!isLocked && ecocashBalance !== null && ecocashBalance < totalEcocashApproved && totalEcocashApproved > 0 && (
@@ -546,6 +580,12 @@ export default function BatchReviewPage() {
                         }`}>
                           {isEcocash ? '📱 EcoCash' : '💵 Cash'}
                         </span>
+                        {p.isBackdated && (
+                          <span title="Entered later from the paper book" className="text-[10px] px-1.5 py-0.5 rounded-full bg-yellow-100 dark:bg-yellow-900/40 text-yellow-800 dark:text-yellow-300 font-semibold">📒 Paper · dated {p.paymentDate ? new Date(p.paymentDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—'}</span>
+                        )}
+                        {p.shortAtRequest != null && p.shortAtRequest > 0 && (
+                          <span title="Funds were short when this was requested" className="text-[10px] px-1.5 py-0.5 rounded-full bg-orange-100 dark:bg-orange-900/40 text-orange-700 dark:text-orange-300 font-semibold">⚠️ Short {fmt(p.shortAtRequest)} at request</span>
+                        )}
                         {p.adHoc && (
                           <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 font-semibold">Ad-hoc</span>
                         )}
@@ -566,6 +606,21 @@ export default function BatchReviewPage() {
                         )}
                       </div>
                       {p.notes && <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{p.notes}</p>}
+                      {p.isBackdated && !isLocked && !isEcocash && !isRentPayment && batch.canBorrow && (
+                        <label className="mt-1 flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
+                          <span>Paid from:</span>
+                          <select
+                            value={paidFrom[p.id] ?? ''}
+                            onChange={e => setPaidFrom(m => ({ ...m, [p.id]: e.target.value }))}
+                            className="px-1.5 py-0.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                          >
+                            <option value="">💵 Cash drawer</option>
+                            {(batch.lenders ?? []).map(l => (
+                              <option key={l.id} value={l.id}>{l.accountName} ({fmt(l.available)} free) — recorded as a loan</option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
                       <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">
                         Requested by {p.creator?.name ?? '—'}
                         {payeePhone(p) && <span className="ml-2 text-gray-500 dark:text-gray-400 font-medium">{payeePhone(p)}</span>}
@@ -585,7 +640,7 @@ export default function BatchReviewPage() {
                           )}
                           {rentBlock && (
                             <div className="text-[10px] px-1.5 py-1 rounded bg-orange-100 dark:bg-orange-900/40 text-orange-700 dark:text-orange-300 text-right max-w-[210px] space-y-0.5">
-                              <div>⚡ Insufficient rent balance</div>
+                              <div>⚡ Insufficient rent balance — can be covered from other accounts on submit</div>
                               <div>
                                 <span className="text-amber-600 dark:text-amber-400 font-bold">{fmt(rentBlock.earmarked)}</span>
                                 <span> available of </span>
@@ -599,13 +654,10 @@ export default function BatchReviewPage() {
                           )}
                           <div className="flex gap-1">
                           <button
-                            onClick={() => !rentBlock && setApprove(p.id)}
-                            disabled={!!rentBlock}
-                            title={rentBlock ? `Shortfall: ${fmt(rentBlock.shortfall)}` : undefined}
+                            onClick={() => setApprove(p.id)}
+                            title={rentBlock ? `Shortfall: ${fmt(rentBlock.shortfall)} — you can cover it from other accounts when you submit` : undefined}
                             className={`px-2.5 py-1 text-xs font-semibold rounded border transition-colors ${
-                              rentBlock
-                                ? 'border-gray-300 text-gray-400 dark:text-gray-600 bg-gray-100 dark:bg-gray-800 cursor-not-allowed'
-                                : isApprovedDecision
+                              isApprovedDecision
                                 ? 'bg-green-600 text-white border-green-600'
                                 : 'border-green-400 text-green-700 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900/20'
                             }`}
@@ -707,7 +759,7 @@ export default function BatchReviewPage() {
                 </button>
                 <button
                   onClick={handleSubmitReview}
-                  disabled={submitting || !hasAnyDecision || (cashBoxBalance !== null && cashBoxBalance < totalCashApproved) || (ecocashBalance !== null && ecocashBalance < totalEcocashApproved)}
+                  disabled={submitting || !hasAnyDecision || (ecocashBalance !== null && ecocashBalance < totalEcocashApproved)}
                   className="px-5 py-2.5 bg-green-600 text-white rounded-lg text-sm font-medium hover:bg-green-700 disabled:opacity-50"
                 >
                   {submitting
@@ -775,6 +827,14 @@ export default function BatchReviewPage() {
           )}
         </div>
       </div>
+      {fundsShort && (
+        <FundsShortPanel
+          data={fundsShort}
+          submitting={submitting}
+          onCancel={() => { setFundsShort(null); setShortDecisions(null) }}
+          onConfirm={plan => handleSubmitReview(plan)}
+        />
+      )}
     </ContentLayout>
 
     {/* Cash Bucket Breakdown Modal */}

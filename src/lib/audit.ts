@@ -80,7 +80,11 @@ export type AuditAction =
   // MBM-396: back entry (paper sales entered later under their date)
   | 'BACK_ENTRY_DAY_STARTED'
   | 'BACK_ENTRY_DAY_SUBMITTED'
-  | 'BACK_ENTRY_DAY_APPROVED';
+  | 'BACK_ENTRY_DAY_APPROVED'
+  // MBM-403: requests when funds are short, borrowing between a business's own accounts
+  | 'EXPENSE_REQUEST_FUNDS_SHORT'
+  | 'INTERNAL_LOAN_BORROWED'
+  | 'INTERNAL_LOAN_REPAID';
 
 export type AuditEntityType =
   | 'User'
@@ -112,7 +116,10 @@ export type AuditEntityType =
   | 'VehicleLicense'
   | 'Vehicle'
   | 'ComboPaymentRequestItem'
-  | 'BackEntryDay';
+  | 'BackEntryDay'
+  | 'InternalLoan'
+  | 'ExpenseAccountPayment'
+  | 'PettyCashRequest';
 
 export interface AuditLogEntry {
   userId: string;

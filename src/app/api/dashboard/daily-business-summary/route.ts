@@ -86,6 +86,8 @@ async function summarizeExpensesByBusiness(businessIds: string[], start: Date, e
       // an expense today reasonably expects it to show up today. Only
       // exclude statuses that mean the expense didn't actually happen.
       status: { notIn: ['CANCELLED', 'REJECTED', 'REVERSED'] },
+      // MBM-403: moving money between own accounts (incl. internal loans) is not an expense
+      payeeType: { not: 'ACCOUNT_TRANSFER' },
     },
     _sum: { amount: true },
   })

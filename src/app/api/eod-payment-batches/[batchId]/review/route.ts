@@ -5,6 +5,7 @@ import { getServerUser } from '@/lib/get-server-user'
 import { getEffectivePermissions } from '@/lib/permission-utils'
 import { updateExpenseAccountBalanceTx, calculateExpenseAccountBalance } from '@/lib/expense-account-utils'
 import { emitNotification } from '@/lib/notifications/notification-emitter'
+import { getCashBucketBalance, getLendableAccounts, fundsShortBody, checkBorrowPlan, borrowInTx, auditLoans, type Shortfall, type BorrowLine } from '@/lib/internal-loans'
 
 /**
  * POST /api/eod-payment-batches/[batchId]/review
@@ -129,21 +130,38 @@ export async function POST(
     const nonPreFundedCashApproved = cashApproved.filter(p => !preFundedAccountIds.has(p.expenseAccountId))
     const totalNonPreFundedCash = nonPreFundedCashApproved.reduce((s, p) => s + Number(p.amount), 0)
 
+    // MBM-403: a shortfall (cash drawer, or a pre-funded account's own balance) no longer
+    // only fails: the approver may cover it by borrowing from the business's other accounts.
+    const shortfalls: Shortfall[] = []
+
+    // MBM-403: a paper (back-dated) expense was paid back then, often from the rent /
+    // allocation money. "Paid from" an account records that as a loan from it, so the
+    // drawer does not pay a second time (loan in + payment out of the drawer = 0).
+    const paidFrom: Record<string, string> = body.paidFrom && typeof body.paidFrom === 'object' ? body.paidFrom : {}
+    const paidFromLines: BorrowLine[] = []
+    for (const [paymentId, fromAccountId] of Object.entries(paidFrom)) {
+      if (!fromAccountId) continue
+      const p: any = approvedPayments.find(x => x.id === paymentId)
+      if (!p) continue // not approved in this review: ignore
+      if (!p.isBackdated || p.paymentChannel === 'ECOCASH' || preFundedAccountIds.has(p.expenseAccountId)) {
+        return NextResponse.json({ error: '"Paid from" is only for paper (back-dated) cash expenses' }, { status: 400 })
+      }
+      const day = new Date(p.paymentDate).toISOString().split('T')[0]
+      paidFromLines.push({ fromAccountId, amount: Number(p.amount), toAccountId: null, note: `paper expense dated ${day} (paid from this account)` })
+    }
+    const paidFromTotal = Math.round(paidFromLines.reduce((t, l) => t + l.amount, 0) * 100) / 100
+
     // Verify sufficient CASH bucket balance (only for non-pre-funded cash payments)
     if (nonPreFundedCashApproved.length > 0) {
-      const bucketRows = await prisma.cashBucketEntry.groupBy({
-        by: ['direction'],
-        where: { businessId: batch.businessId, paymentChannel: 'CASH' },
-        _sum: { amount: true },
-      })
-      const bucketInflow = Number(bucketRows.find(r => r.direction === 'INFLOW')?._sum.amount ?? 0)
-      const bucketOutflow = Number(bucketRows.find(r => r.direction === 'OUTFLOW')?._sum.amount ?? 0)
-      const bucketBalance = bucketInflow - bucketOutflow
+      const bucketBalance = Math.round((await getCashBucketBalance(prisma, batch.businessId, 'CASH') + paidFromTotal) * 100) / 100
       if (bucketBalance < totalNonPreFundedCash) {
-        return NextResponse.json(
-          { error: `Insufficient 💵 cash in bucket for ${batch.business?.name ?? 'this business'}. Available: $${bucketBalance.toFixed(2)}, Required: $${totalNonPreFundedCash.toFixed(2)}` },
-          { status: 400 }
-        )
+        shortfalls.push({
+          toAccountId: null,
+          label: `💵 Cash drawer (${batch.business?.name ?? 'this business'})` + (paidFromTotal > 0 ? ` incl. $${paidFromTotal.toFixed(2)} paid from accounts` : ''),
+          available: bucketBalance,
+          required: totalNonPreFundedCash,
+          short: Math.round((totalNonPreFundedCash - bucketBalance) * 100) / 100,
+        })
       }
     }
 
@@ -155,10 +173,50 @@ export async function POST(
       const required = accountPayments.reduce((s, p) => s + Number(p.amount), 0)
       const accountName = (accountPayments[0] as any)?.expenseAccount?.accountName ?? 'Account'
       if (balance < required) {
-        return NextResponse.json(
-          { error: `Insufficient balance in "${accountName}". Available: $${balance.toFixed(2)}, required: $${required.toFixed(2)}. Add more deposits first.` },
-          { status: 400 }
-        )
+        shortfalls.push({
+          toAccountId: accountId,
+          label: `"${accountName}"`,
+          available: balance,
+          required,
+          short: Math.round((required - balance) * 100) / 100,
+        })
+      }
+    }
+
+    let borrowPlan: BorrowLine[] = []
+    if (shortfalls.length > 0 || paidFromLines.length > 0) {
+      const canBorrow = user.role === 'admin' || !!getEffectivePermissions(user, batch.businessId).canApproveInternalBorrowing
+      if (paidFromLines.length > 0 && !canBorrow) {
+        return NextResponse.json({ error: 'You do not have permission to borrow between accounts ("Paid from")' }, { status: 403 })
+      }
+      const paidAccountIds = [...new Set(approvedPayments.map(p => p.expenseAccountId))]
+      const allLenders = await getLendableAccounts(prisma, batch.businessId, paidAccountIds)
+      const paidFromError = checkBorrowPlan(paidFromLines, [{ toAccountId: null, label: 'Paid from', available: 0, required: paidFromTotal, short: paidFromTotal }], allLenders)
+      if (paidFromLines.length > 0 && paidFromError) {
+        return NextResponse.json({ error: `"Paid from": ${paidFromError}` }, { status: 400 })
+      }
+      // What each account still has free after the "Paid from" amounts
+      const lenders = allLenders
+        .map(l => ({ ...l, available: Math.round((l.available - paidFromLines.filter(x => x.fromAccountId === l.id).reduce((t, x) => t + x.amount, 0)) * 100) / 100 }))
+        .filter(l => l.available > 0)
+      if (shortfalls.length === 0) {
+        borrowPlan = paidFromLines
+      } else {
+        const plan: BorrowLine[] = Array.isArray(body.borrow) ? body.borrow : []
+        if (plan.length === 0) {
+          const detail = shortfalls.map(s => `${s.label}: available $${s.available.toFixed(2)}, required $${s.required.toFixed(2)}`).join('; ')
+          return NextResponse.json(
+            fundsShortBody(shortfalls, canBorrow ? lenders : [], canBorrow,
+              `Insufficient funds — ${detail}.` + (canBorrow && lenders.length > 0 ? ' You can cover it from this business\'s other accounts.' : '')),
+            { status: 409 }
+          )
+        }
+        if (!canBorrow) {
+          return NextResponse.json({ error: 'You do not have permission to borrow between accounts' }, { status: 403 })
+        }
+        const planError = checkBorrowPlan(plan, shortfalls, lenders)
+        if (planError) return NextResponse.json(fundsShortBody(shortfalls, lenders, true, planError), { status: 409 })
+        borrowPlan = [...paidFromLines, ...plan.map(l => ({ fromAccountId: l.fromAccountId, amount: Number(l.amount), toAccountId: l.toAccountId ?? null }))]
       }
     }
 
@@ -183,8 +241,23 @@ export async function POST(
 
     const now = new Date()
 
+    let loans: any[] = []
     const result = await prisma.$transaction(async (tx: any) => {
       const batchSubmissions: { id: string; expenseAccountId: string; totalAmount: number }[] = []
+
+      // MBM-403: move the borrowed money first, so the approval below has what it needs
+      if (borrowPlan.length > 0) {
+        const eodDay = batch.eodDate ? new Date(batch.eodDate).toISOString().split('T')[0] : ''
+        const requesters = [...new Set(approvedPayments.map(p => p.createdBy))]
+        loans = await borrowInTx(tx, borrowPlan, {
+          businessId: batch.businessId,
+          requestType: 'EOD_BATCH',
+          requestId: batchId,
+          requestedBy: requesters.length === 1 ? requesters[0] : null,
+          approvedBy: user.id,
+          note: `EOD payment batch ${eodDay}`.trim(),
+        })
+      }
 
       if (approvedPayments.length > 0) {
         // Debit cash bucket for non-pre-funded CASH payments only.
@@ -323,7 +396,9 @@ export async function POST(
       })
 
       return { batchSubmissions, totalApproved, approvedCount: approvedPayments.length, deferredCount }
-    })
+    }, { timeout: 30000 })
+
+    if (loans.length > 0) await auditLoans(user.id, loans)
 
     // Propagate APPROVED status to any linked supplier payment requests (non-blocking)
     if (approvedPaymentIds.length > 0) {
@@ -429,8 +504,8 @@ export async function POST(
 
     return NextResponse.json({
       success: true,
-      message: `Review submitted: ${result.approvedCount} approved, ${rejectedPayments.length} rejected${result.deferredCount > 0 ? `, ${result.deferredCount} deferred to next EOD` : ''}`,
-      data: { printData },
+      message: `Review submitted: ${result.approvedCount} approved, ${rejectedPayments.length} rejected${result.deferredCount > 0 ? `, ${result.deferredCount} deferred to next EOD` : ''}${loans.length > 0 ? `. Borrowed: ${loans.map(l => `$${Number(l.amount).toFixed(2)} from "${l.lenderName}"`).join(', ')}` : ''}`,
+      data: { printData, loans: loans.map(l => ({ id: l.id, amount: Number(l.amount), lenderName: l.lenderName, toLabel: l.toLabel })) },
     })
   } catch (error) {
     console.error('Error submitting EOD batch review:', error)

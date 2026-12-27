@@ -288,6 +288,7 @@ const SKIP_BUSINESS_SCOPING = new Set([
   'expenseAccountPayments',
   'expenseAccountLenders',
   'businessTransferLedger',
+  'internalLoans', 'internalLoanRepayments', // MBM-403: backed up unfiltered like the other expense tables
   'personalDepositSources',
   'expensePaymentReceipts',
   // Child tables linked via parent ID, not businessId

@@ -288,6 +288,7 @@ export interface CoreBusinessPermissions {
   canEnterManualOrders: boolean;           // Enter backdated manual transactions from book records
   canCloseBooks: boolean;                  // Close books for a day (manager+ only, blocks further manual entries)
   canSubmitPaymentBatch: boolean;          // Cashier: submit batched expense payment requests & fund from business account
+  canApproveInternalBorrowing: boolean;    // MBM-403: at approval, cover a shortfall by borrowing from the business's own other accounts
   canViewCashBucketReport: boolean;        // View cash bucket report (managers, owners, admins)
   canDeleteCashBucketEntry: boolean;       // Soft-delete a cash bucket entry within 8 days (owners + admins only)
   canReversePaymentsToPettyCash: boolean;  // Reverse incorrectly submitted expense payments and convert to petty cash (MBM-153)
@@ -1373,6 +1374,7 @@ export const USER_LEVEL_PERMISSIONS = {
       { key: 'canMakeExpenseDeposits', label: 'Make Deposits' },
       { key: 'canMakeExpensePayments', label: 'Make Payments' },
       { key: 'canSubmitPaymentBatch', label: 'Submit Payment Batch (Cashier)' },
+      { key: 'canApproveInternalBorrowing', label: 'Approve Borrowing Between Accounts (cover shortfalls)' },
       { key: 'canViewCashBucketReport', label: 'View Cash Bucket Report' },
       { key: 'canDeleteCashBucketEntry', label: 'Delete Cash Bucket Entry' },
       { key: 'canReversePaymentsToPettyCash', label: 'Reverse Payments to Petty Cash' },
@@ -1754,6 +1756,7 @@ export const BUSINESS_OWNER_PERMISSIONS: CoreBusinessPermissions = {
   canEnterManualOrders: true,
   canCloseBooks: true,
   canSubmitPaymentBatch: true,
+  canApproveInternalBorrowing: true,
   canViewCashBucketReport: true,
   canDeleteCashBucketEntry: true,
   canReversePaymentsToPettyCash: true,
@@ -1945,6 +1948,7 @@ export const BUSINESS_MANAGER_PERMISSIONS: CoreBusinessPermissions = {
   canEnterManualOrders: true,
   canCloseBooks: true,
   canSubmitPaymentBatch: true,
+  canApproveInternalBorrowing: false,
   canViewCashBucketReport: true,
   canDeleteCashBucketEntry: false,
   canReversePaymentsToPettyCash: false,
@@ -2136,6 +2140,7 @@ export const BUSINESS_EMPLOYEE_PERMISSIONS: CoreBusinessPermissions = {
   canEnterManualOrders: true,
   canCloseBooks: false,
   canSubmitPaymentBatch: false,
+  canApproveInternalBorrowing: false,
   canViewCashBucketReport: false,
   canDeleteCashBucketEntry: false,
   canReversePaymentsToPettyCash: false,
@@ -2325,6 +2330,7 @@ export const BUSINESS_READ_ONLY_PERMISSIONS: CoreBusinessPermissions = {
   canEnterManualOrders: false,
   canCloseBooks: false,
   canSubmitPaymentBatch: false,
+  canApproveInternalBorrowing: false,
   canViewCashBucketReport: false,
   canDeleteCashBucketEntry: false,
   canReversePaymentsToPettyCash: false,
@@ -2517,6 +2523,7 @@ export const BUSINESS_DELIVERY_DRIVER_PERMISSIONS: CoreBusinessPermissions = {
   canEnterManualOrders: false,
   canCloseBooks: false,
   canSubmitPaymentBatch: false,
+  canApproveInternalBorrowing: false,
   canViewCashBucketReport: false,
   canDeleteCashBucketEntry: false,
   canReversePaymentsToPettyCash: false,
@@ -2711,6 +2718,7 @@ export const BUSINESS_RESTAURANT_ASSOCIATE_PERMISSIONS: CoreBusinessPermissions 
   canEnterManualOrders: true,  // ✅ Can enter backdated manual orders
   canCloseBooks: false,
   canSubmitPaymentBatch: false,
+  canApproveInternalBorrowing: false,
   canViewCashBucketReport: false,
   canDeleteCashBucketEntry: false,
   canReversePaymentsToPettyCash: false,
@@ -2903,6 +2911,7 @@ export const BUSINESS_SALESPERSON_PERMISSIONS: CoreBusinessPermissions = {
   canEnterManualOrders: true,
   canCloseBooks: false,
   canSubmitPaymentBatch: false,
+  canApproveInternalBorrowing: false,
   canViewCashBucketReport: false,
   canDeleteCashBucketEntry: false,
   canReversePaymentsToPettyCash: false,
@@ -3092,6 +3101,7 @@ export const SYSTEM_ADMIN_PERMISSIONS: CoreBusinessPermissions = {
   canEnterManualOrders: true,
   canCloseBooks: true,
   canSubmitPaymentBatch: true,
+  canApproveInternalBorrowing: true,
   canViewCashBucketReport: true,
   canDeleteCashBucketEntry: true,
   canReversePaymentsToPettyCash: true,

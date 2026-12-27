@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getServerUser } from '@/lib/get-server-user'
 import { getEffectivePermissions } from '@/lib/permission-utils'
+import { getLendableAccounts } from '@/lib/internal-loans'
 
 /**
  * GET /api/eod-payment-batches/[batchId]
@@ -53,6 +54,13 @@ export async function GET(
       select: { balance: true },
     })
 
+    // MBM-403: accounts a paper expense may have been "Paid from" (and that can cover a shortfall)
+    const canBorrow = user.role === 'admin' || !!getEffectivePermissions(user, batch.businessId).canApproveInternalBorrowing
+    const hasPaper = batch.payments.some((p) => p.isBackdated && p.status === 'PENDING_APPROVAL')
+    const lenders = canBorrow && hasPaper
+      ? await getLendableAccounts(prisma, batch.businessId, [...new Set(batch.payments.map((p) => p.expenseAccountId))])
+      : []
+
     return NextResponse.json({
       success: true,
       data: {
@@ -70,6 +78,8 @@ export async function GET(
         notes: batch.notes,
         createdAt: batch.createdAt.toISOString(),
         businessAccountBalance: businessAccount ? Number(businessAccount.balance) : null,
+        canBorrow,
+        lenders,
         payments: batch.payments.map((p) => ({
           id: p.id,
           status: p.status,
@@ -88,6 +98,8 @@ export async function GET(
           paymentDate: p.paymentDate.toISOString(),
           notes: p.notes,
           paymentChannel: (p as any).paymentChannel ?? 'CASH',
+          shortAtRequest: p.shortAtRequest != null ? Number(p.shortAtRequest) : null, // MBM-403
+          isBackdated: p.isBackdated, // MBM-403: entered from the paper book
           priority: (p as any).priority ?? 'NORMAL',
           paymentType: (p as any).paymentType ?? 'REGULAR',
           creator: p.creator,

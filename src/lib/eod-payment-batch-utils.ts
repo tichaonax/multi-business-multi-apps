@@ -26,6 +26,9 @@ export async function createEODPaymentBatches(
       status: { in: ['QUEUED', 'REQUEST', 'SUBMITTED'] },
       expenseAccount: { businessId },
       paymentType: { notIn: ['PETTY_CASH_SPEND', 'PETTY_CASH_RETURN', 'MEAL_PROGRAM', 'MEAL_BATCH'] },
+      // MBM-403: money moved between own accounts (internal loans, auto-transfers) is already
+      // done — it must not be pulled into a batch as if it were an expense waiting for approval
+      payeeType: { not: 'ACCOUNT_TRANSFER' },
     },
     select: { id: true },
   })

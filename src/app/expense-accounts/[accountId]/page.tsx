@@ -2191,6 +2191,8 @@ const canCreatePayees = canChangeCategory // Only owners, managers, and admins c
                     defaultCategoryBusinessType={currentBusiness?.businessType}
                     batchRefreshKey={batchRefreshKey}
                     ecocashEnabled={currentBusiness?.ecocashEnabled ?? false}
+                    allowPaperEntry={!!account.businessId && account.accountType !== 'PERSONAL'}
+                    queuesForApproval={!!account.businessId && account.accountType !== 'PERSONAL' && !isSystemAdmin}
                     accountInfo={{
                       accountName: account.accountName,
                       isSibling: account.isSibling,

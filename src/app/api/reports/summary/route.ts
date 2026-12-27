@@ -37,6 +37,7 @@ export async function GET(req: NextRequest) {
       FROM expense_account_payments eap
       LEFT JOIN expense_categories ec ON ec.id = eap."categoryId"
       WHERE eap.status IN ('SUBMITTED', 'APPROVED', 'PAID')
+        AND eap."payeeType" <> 'ACCOUNT_TRANSFER' -- MBM-403: moving money between own accounts is not an expense
         AND eap."paymentDate" BETWEEN ${start} AND ${end}
       GROUP BY ec.name
       ORDER BY total DESC
