@@ -153,6 +153,11 @@ powershell -ExecutionPolicy Bypass -File C:\MBM\setup\05-install.ps1
   silently with the superuser password `postgres`: 3 then has you choose
   your own (typed twice; paste with right-click). It makes the database and
   its own user with a random password, and keeps the address for step 4.
+  That user may create databases (CREATEDB, MBM-401): organizations need it
+  for the system database and one database per organization. A server set up
+  before that (MBM-SRV1, 2026-12-25) needs it once, as the postgres superuser:
+  `psql -U postgres -h localhost -c "ALTER ROLE mbm_app CREATEDB;"`.
+  `install-release.ps1` checks it before stopping anything.
 - **4, replacing a server**: `C:\MBM\from-old` holds the old server's
   `.env.local`, `certs\`, `data\`, `public\uploads\` and `public\exports\`
   (the AI copies them straight from the old server over the tailnet). Its
@@ -281,102 +286,184 @@ changing anything; without `-VerifyOnly` it replaces the server's databases (§8
    server's address changed (then FarmNet registers the new address).
 6. Keep the old server switched off but intact for two weeks.
 
-### 8a. MBM-SRV1 replaces the current prod (USERABO-JM67FK6), with organizations (MBM-391)
+### 8a. MBM-SRV1 replaces the current prod (USERABO-JM67FK6) (MBM-391, MBM-400)
 
-Rewritten 2026-12-06. **Prod stays as it is** (release `mbm-20261201-0046-b88f7bf8`,
-before organizations; one database `multi_business_db`, 199 MB; PostgreSQL 18).
-SRV1 (deploy target `srv1`, trial copy of prod from 23 Nov) gets the
-organizations release; prod's data is restored onto it, proven identical, and
-its next start makes it the organization HXI (`organizations-upgrade.md`).
+Rewritten 2026-12-27 after the rehearsal of 2026-12-25. **Where it stands:** prod
+and SRV1 both run release `mbm-20261213-1546-41acc343`, with organizations (HXI).
+SRV1 holds a rehearsal copy of prod's data from 25 Dec, proven identical. The
+tills still sell on prod. Cut-over is chosen as **option (b)**: the tills move
+to SRV1's own address, `https://mbm-srv1.tail2cac9d.ts.net:8080`. The
+day-by-day checklist with a per-till table is in the MBM-400 plan file.
 
 **The tools** (in `C:\MBM\setup`, refreshed by every deploy):
-- `backup-now.ps1`: every database, each with `.sha256` and `.manifest.json`, a
-  fingerprint of every table (rows and content) and sequence. Taken from the
-  dump's own snapshot: exact even while people are working.
+- `backup-now.ps1`: backs up a **set**: `<stamp>.dump` (main) and
+  `<stamp>.system.dump` (organizations), each with `.sha256` and
+  `.manifest.json` (a fingerprint of every table and sequence), in
+  `C:\MBM\backups`. It is taken from the dump's own snapshot, so it is exact even
+  while people are working.
 - `restore-set.ps1 -Backup <main .dump>`: checks every file and that the set is
-  complete; restores into **new** databases; verifies every table against the
-  fingerprint; only then stops the service, keeps today's databases as
-  `<name>__before_<time>`, puts the restored ones in place, migrates, starts,
-  and compares the files. Any problem before the swap: nothing on the server
-  changed.
+  complete, then restores into **new** databases and verifies every table.
+  Only then does it stop the service, keep today's databases as
+  `<name>__before_<time>`, put the restored ones in place, migrate, start and
+  compare the files. If anything fails before the swap, nothing on the server
+  has changed.
   - `-VerifyOnly`: everything up to the swap, then throws the copy away.
+  - `-Yes`: no `y` prompt (for the AI over SSH).
   - `-CheckFiles`: only compares uploads, exports and `data\` with the old server's.
-  - `-PutBack <time>`: the databases from before that restore come back.
+  - `-PutBack <time>`: brings back the databases from before that restore.
+- The service is `multibusinesssyncservice.exe`.
 
-**A. When SRV1 is online: prod keeps running**
+**A. When SRV1 is online: prod keeps running** (all done on 25 Dec)
 
-1. Tailscale up; `.\deploy\deploy.ps1 -Status` shows srv1 answering. Its
-   network must be **Private** (`Get-NetConnectionProfile`).
-2. Settings from prod: copy prod's `C:\MBM\app\.env.local`, `certs\` and
-   `data\` to SRV1 (e.g. `C:\MBM\from-old`), then `04-configure.ps1 -From C:\MBM\from-old`.
-   Same ENCRYPTION_KEY, NEXTAUTH_SECRET (sign-ins, sealed backups) and QZ keys.
-   `DATABASE_URL`'s database must be **`multi_business_db`**, as on prod:
-   `restore-set.ps1` refuses another name.
-3. The release: `.\deploy\deploy.ps1 -Target srv1 -Release <the release tested on dev>`
-   (today `mbm-20261206-1126-f8094149`). SRV1's trial data becomes HXI; the
-   new scripts land in `C:\MBM\setup`.
-4. Prod gets the two backup scripts, nothing else (no release, no restart): the
-   AI copies `backup-now.ps1` and `db-fingerprint.ps1` into prod's `C:\MBM\setup`, at your word.
-5. POS app on SRV1: `install-pos.ps1` **without** `-StartAtLogin`.
+1. **Network:** Tailscale up; `.\deploy\deploy.ps1 -Status` shows srv1 answering.
+   - Both networks must be **Private**: MBM's 8080 firewall rule covers only
+     Domain and Private.
+   - SRV1's Ethernet came up **Public**. Fix it as admin:
+     `Set-NetConnectionProfile -InterfaceAlias Ethernet -NetworkCategory Private`.
+2. **Settings from prod:** `04-configure.ps1 -From <copy of prod's .env.local, certs\, data\>`.
+   - ENCRYPTION_KEY, NEXTAUTH_SECRET and the QZ keys must be the same as prod's.
+   - The **database name** must be `multi_business_db`.
+   - The database login may differ: SRV1 uses `mbm_app`, prod uses `postgres`.
+   - Checked by comparing a hash of each of the 59 settings, so no secrets are printed.
+3. **The database login must be allowed to create databases (CREATEDB).**
+   Organizations need it.
+   - The first deploy to SRV1 stopped at migrations with "permission denied to
+     create database" and rolled itself back. Fix:
+     `psql -U postgres -h localhost -c "ALTER ROLE mbm_app CREATEDB;"`.
+   - From MBM-401, `03-prerequisites.ps1` grants it, and `install-release.ps1`
+     checks it before any downtime.
+4. **The release:** `.\deploy\deploy.ps1 -Target srv1 -Release <the release prod runs>`.
+   The trial data became HXI (1:21 down).
+5. **Prod's backup scripts:** prod already has `backup-now.ps1`, `db-fingerprint.ps1`
+   and `restore-set.ps1` in `C:\MBM\setup`.
+6. **POS app on SRV1 itself** (optional): `install-pos.ps1` **without** `-StartAtLogin`.
 
-**B. Rehearsal: no downtime, repeat until it is clean**
+**B. Rehearsal: no downtime, repeat until it is clean** (done 25 Dec; timings in brackets)
 
-1. **Prod:** `C:\MBM\setup\backup-now.ps1` (the service may keep running).
-   Expect `OK backup …dump` and `OK fingerprint: 330 tables, … rows`.
-2. **Copy** the `.dump`, `.sha256` and `.manifest.json` to SRV1's `C:\MBM\incoming\`
-   (about 110 MB: ~15 min over prod's line; minutes on the shop network).
-3. **SRV1:** `restore-set.ps1 -Backup C:\MBM\incoming\<dump> -VerifyOnly`.
-   Expect: `main: identical, 330 tables, … rows` and "the backup restores exactly".
-4. **SRV1:** `restore-set.ps1 -Backup C:\MBM\incoming\<dump>` → `y`.
-   Expect: identical, `__before_<time>` kept, migrations applied, service started.
-   The log then shows `[Server] upgrade: this database is now the organization HXI (hxi); … N users can sign in`.
-5. **Check on SRV1's own address:** an HXI admin signs in, sees the yellow note,
-   creates the system administrator; a cashier signs in; a sale; a report.
-6. **Files:** `robocopy` prod's `public\uploads`, `public\exports` and `data` into
-   SRV1's `C:\MBM\app\…` (`/MIR`), then `restore-set.ps1 -Backup <dump> -CheckFiles`: "the same".
-7. Note how long each step took: that is the cut-over plan.
+1. **Prod:** `C:\MBM\setup\backup-now.ps1`, with the service running (50 s).
+   Expect `OK backup …` and a fingerprint of about 331 tables and 115,000 rows
+   for main, and 8 tables for system.
+2. **Copy the set** (6 files, about 110 MB) to SRV1's `C:\MBM\incoming\`.
+   - SRV1 can't reach prod's LAN or its sync port, so the AI relays it through
+     the laptop with sftp. Prod to laptop took 3½ min at about 540 KB/s; laptop
+     to SRV1 took seconds.
+   - sftp to Windows needs remote paths of the form `/C:/MBM/...`. Without the
+     leading slash it says "not found".
+   - Compare the SHA-256 on both ends, and accept only a non-empty
+     64-character hash. An empty one is a failed copy, not an OK.
+   - Delete the laptop copy afterwards.
+3. **SRV1:** `restore-set.ps1 -Backup C:\MBM\incoming\<stamp>.dump -VerifyOnly` (16 s).
+   Expect `main: identical …`, `system: identical …`, and its organization's
+   database in the set.
+4. **SRV1:** `restore-set.ps1 -Backup C:\MBM\incoming\<stamp>.dump -Yes` (53 s;
+   the service is down about 2 min of it).
+   - Expect: identical, `__before_<time>` kept, no migrations pending, health 200.
+   - **Note the `<time>`:** it is the way back.
+   - Prod is already on organizations, so the system database and its system
+     administrator come along. There is **no** `upgrade:` line and no new
+     system administrator to create.
+5. **Files** (about 1 min):
+   - Copy prod's `public\uploads`, `public\exports` and `data` into SRV1's
+     `C:\MBM\app\…` through the laptop (robocopy `/MIR` from a staging folder).
+   - Then run `restore-set.ps1 -Backup <dump> -CheckFiles`, which should say
+     "the same". On 25 Dec only one export differed.
+6. **Check on SRV1's own address:** an HXI admin signs in, makes a sale and runs
+   a report. These test sales are wiped by the final restore.
+7. **Server part on the day: about 15 min down.**
 
-**C. Cut-over day: quiet hours, about 45 minutes down**
+**C. Cut-over day: quiet hours, plan 45–60 min including the tills**
 
-1. Tell people: MBM is unavailable for about an hour.
-2. **Old prod:** stop the MBM service, then `C:\MBM\setup\backup-now.ps1`. This is
-   the final data; nothing may change on it after this.
-3. **Copy** the three files to SRV1's `C:\MBM\incoming\` (restore-set checks the SHA-256).
-4. **SRV1:** `restore-set.ps1 -Backup C:\MBM\incoming\<final dump>` → identical,
-   swapped, started; the `upgrade:` line in the log.
-5. **Files:** robocopy again, then `-CheckFiles` → the same.
-6. **The system administrator:** an HXI admin creates it again from the
-   dashboard note (each restore of a backup from before organizations starts
-   with none; the rehearsal's one went with the rehearsal's databases).
-7. **Address:** the tills, printers and bookmarks must reach SRV1. Choose one:
-   - **(a) the same address (no till changes):** switch old prod off the network;
-     give SRV1 **192.168.1.211** (router reservation) and old prod's tailnet name
-     (§10), so `userabo-jm67fk6.tail2cac9d.ts.net` keeps working.
-   - **(b) SRV1's own address:** repoint every till (`install-pos.ps1 -Server …`,
-     `setup-printing.ps1 -Server …`), bookmarks, Farm Control's MBM address (§10 step 4).
-8. **Deploy targets** (`%USERPROFILE%\.mbm\deploy-targets.json`): srv1 gets
-   `production: true`; old prod is removed.
-9. **Check from a till:** sign-in, a sale, a receipt print, a payroll PDF.
+**Before the day (no downtime):**
+- On each till, check SRV1 answers:
+  `Test-NetConnection mbm-srv1.tail2cac9d.ts.net -Port 8080` should give `True`.
+- On each till, **add** SRV1 in the POS app (Ctrl+Shift+S, admin PIN), but keep
+  selling on prod.
+- **Don't sell on SRV1 before the cut-over.** Those sales would be split from
+  prod's and wiped by the final restore.
+- **Don't pair the R710 agent to SRV1 yet.** A paired SRV1 would sync the real
+  WiFi devices from its rehearsal copy.
+
+**On the day:**
+1. **Tell people** MBM is unavailable for about an hour, and make sure every
+   till has finished its sale.
+2. **Old prod:** stop the service and set it to **Disabled**, so a reboot can't
+   bring it back:
+   `Stop-Service multibusinesssyncservice.exe -Force; Set-Service multibusinesssyncservice.exe -StartupType Disabled`.
+   Then run `C:\MBM\setup\backup-now.ps1`. This is the final data, and nothing
+   may change on prod after it.
+3. **Copy** the set to SRV1 as in B2.
+4. **SRV1:** run `-VerifyOnly` and then `-Yes`, as in B3 and B4. Note the `-PutBack` time.
+5. **Files:** copy them as in B5, then `-CheckFiles` should say "the same".
+6. **First check:** an HXI admin signs in on SRV1 and sees the last real sale
+   from before the stop.
+7. **Each till** (about 3 min, in the POS app only):
+   1. Press Ctrl+Shift+S and choose SRV1. This signs out of prod (MBM-399).
+   2. Pair the R710 agent to SRV1 and remove the prod profile.
+   3. Remove the prod entry in the server list.
+   4. Make a test sale, check the receipt prints and the customer display shows.
+   - **No scripts are needed on the tills.** Tills don't have the repository's
+     `deploy\workstation` folder.
+     - The POS app's "Update now" passes the server the app is on
+       (`--mbm-server`, `electron/installer.nsh`). The first update offered by
+       SRV1 therefore moves the MBM POS Updater there.
+     - Until then the updater points at the switched-off prod, which is harmless.
+     - To move it at once, run `install-pos.ps1 -Server <srv1> -Force`. Without
+       `-Force` it says "Nothing to do." when the version is the same.
+   - **Printing needs nothing.** Tills reach the server by its tailnet name,
+     which needs no CA, and SRV1 has prod's QZ keys.
+   - **A till that is offline on the day** (e.g. USERABO-5R37H22, which isn't on
+     the tailnet) gets Tailscale and the same steps when it is back. Its data is
+     all on the server.
+8. **Also:** Farm Control's MBM address, and the bookmarks on phones and PCs.
+9. **Deploy targets** (`%USERPROFILE%\.mbm\deploy-targets.json`): srv1 gets
+   `production: true`, and old prod is removed. Check with `.\deploy\deploy.ps1 -Status`.
+10. **The next morning:** check that SRV1's nightly backup made a new set in
+    `C:\MBM\backups`. Run a payroll PDF and a report.
 
 **D. If something is wrong**
 
-- `restore-set.ps1` stops **before** the swap (damaged copy, incomplete set,
-  wrong name, any table different): SRV1 is unchanged. Start old prod's
-  service again and carry on; send the lines to the AI.
-- **After** the swap: `restore-set.ps1 -PutBack <time>` (the time is printed at
-  the end of the restore) puts SRV1's previous databases back. Old prod is
-  intact: start its service.
+- **`restore-set.ps1` stops before the swap** (damaged copy, incomplete set,
+  wrong name, any table different): SRV1 is unchanged. On old prod, run
+  `Set-Service multibusinesssyncservice.exe -StartupType Automatic; Start-Service multibusinesssyncservice.exe`.
+  Switch the tills back with Ctrl+Shift+S, and send the lines to the AI.
+- **After the swap:** old prod is intact, so start it the same way. On SRV1,
+  `restore-set.ps1 -PutBack <time>` brings its previous databases back if wanted.
+  Any sale made on SRV1 after the switch is **not** on prod: decide what to do
+  with it before going back.
 
 **E. Retiring the old server**
 
 1. Keep it **switched off but intact for two weeks**: it is the way back.
-2. Then a last `backup-now.ps1` for the archive, and wipe it.
+2. Then take a last `backup-now.ps1` for the archive, and wipe it.
 3. On SRV1, drop the `__before_…` / `__replaced_…` databases once sure (the AI, at your word).
 
-**Slow-line lessons from prod (27 Nov)**
-- **The copy:** the ~650 MB release zip took ~87 min.
-- **A dropped copy:** SSH dropped once during it. Stop the stale `mbm-ai` `sftp-server`/`sshd`, delete the locked `.part`, and copy again.
-- **A dropped install:** SSH also dropped mid-install and killed it after the switch. `deploy.ps1` now runs the install as a task on the server (MBM-348), so this can't happen again.
+**Lessons**
+- **Slow line (27 Nov):**
+  - A ~650 MB release zip took ~87 min to copy.
+  - When SSH drops during a copy, stop the stale `mbm-ai` `sftp-server`/`sshd`,
+    delete the locked `.part`, and copy again.
+  - `deploy.ps1` runs the install as a task on the server (MBM-348), so a
+    dropped SSH can't kill it.
+- **The ~110 MB backup set** takes ~3½ min on the same line.
+- **CREATEDB** (25 Dec): a new server's database login needs it. Since MBM-401
+  the setup grants it and the installer checks it first.
+- **A new Windows network can come up Public.** Check `Get-NetConnectionProfile`
+  before testing from a till.
+- **Remote PowerShell over SSH:** use `-EncodedCommand`, and give the ssh options
+  one by one. A splatted options array failed with exit 255 and empty output.
+- **Capture `restore-set.ps1` / `backup-now.ps1` output over SSH with `6>&1`, not
+  `*>&1`** (27 Dec). In PS 5.1, `*>&1` turns a native program's stderr into
+  errors. The cut-over restore halted at step 6, after the swap and before
+  starting the service. The migrations were already up to date, so
+  `Start-Service` and `-CheckFiles` finished it by hand.
+- **A dropped backup copy resumes:** the 27 Dec copy dropped at 46 MB. Use sftp
+  `reget` with `-o ServerAliveInterval=15`, then check the SHA-256 again.
+- **`-VerifyOnly` may fail to drop `…__restoring`** ("permission denied to
+  terminate process"). That's probably PostgreSQL's own background cleanup on
+  the fresh copy. It's harmless: the next run drops it before restoring.
+- **The cut-over happened on 2026-12-27.** Prod is MBM-SRV1 (deploy target
+  `srv1`, `production: true`). The old prod is Disabled, with its 8080 firewall
+  rule off, and is kept for two weeks.
 
 ## 9. Converting an old server in place (a git checkout → `C:\MBM`)
 

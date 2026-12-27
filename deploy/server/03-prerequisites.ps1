@@ -139,7 +139,8 @@ try {
   $bytes = New-Object byte[] 24; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
   $pw = ([Convert]::ToBase64String($bytes)) -replace '[+/=]', 'x'
   if (-not (Ask "Make database $Database with its own user ${DbUser}?")) { Todo "no database yet"; exit 0 }
-  & $q "DO `$`$BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='$DbUser') THEN CREATE ROLE $DbUser LOGIN PASSWORD '$pw'; ELSE ALTER ROLE $DbUser LOGIN PASSWORD '$pw'; END IF; END`$`$" | Out-Null
+  # MBM-401: CREATEDB: organizations make databases (the system one, one per organization)
+  & $q "DO `$`$BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='$DbUser') THEN CREATE ROLE $DbUser LOGIN CREATEDB PASSWORD '$pw'; ELSE ALTER ROLE $DbUser LOGIN CREATEDB PASSWORD '$pw'; END IF; END`$`$" | Out-Null
   & $q "CREATE DATABASE $Database OWNER $DbUser ENCODING 'UTF8'" | Out-Null
   if ($LASTEXITCODE -ne 0) { Halt "could not make the database." }
   Ok "database $Database, owner $DbUser"

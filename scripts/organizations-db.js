@@ -20,6 +20,10 @@
  *       MBM-390: for every database, how many of this release's migrations it
  *       has (read only). Exit 0 when all are up to date, 2 when one is behind.
  *
+ *   node scripts/organizations-db.js can-create-databases
+ *       MBM-401 (read only): exit 0 when DATABASE_URL's login may create
+ *       databases (superuser or CREATEDB), else 1 with the fix.
+ *
  * Addresses come from the environment, else .env.local, else .env (as
  * system-db.js): SYSTEM_DATABASE_URL, else DATABASE_URL with "_system" added
  * to the database name. Organization databases are on the same PostgreSQL
@@ -165,7 +169,20 @@ async function main() {
     else console.log(`${behind ? 'BEHIND' : 'OK'}  databases: ${states.map(stateLine).join(', ')}`)
     return behind ? 2 : 0
   }
-  console.error('Usage: node scripts/organizations-db.js databases | migrate | status [--json]')
+  if (cmd === 'can-create-databases') {
+    // MBM-401 (read only): organizations need a login that may create
+    // databases (the system database, one per new organization)
+    const rows = await query(withDb(MAIN, 'postgres'), 'SELECT current_user AS u, rolsuper, rolcreatedb FROM pg_roles WHERE rolname = current_user')
+    const r = rows[0] || {}
+    if (r.rolsuper || r.rolcreatedb) {
+      console.log(`  OK    database login ${r.u} may create databases${r.rolsuper ? ' (superuser)' : ''}`)
+      return 0
+    }
+    console.error(`  STOP  database login ${r.u} may not create databases; organizations need it. As the postgres superuser:`)
+    console.error(`        psql -U postgres -h localhost -c "ALTER ROLE ${r.u} CREATEDB;"`)
+    return 1
+  }
+  console.error('Usage: node scripts/organizations-db.js databases | migrate | status [--json] | can-create-databases')
   return 1
 }
 

@@ -188,6 +188,12 @@ if (-not (Test-Path $envFile)) { Halt "$envFile is missing: run 04-configure.ps1
 & node (Join-Path $Stage 'scripts\check-env.js') --file $envFile --server
 if ($LASTEXITCODE -ne 0) { Halt "fix the settings above (04-configure.ps1), then run this again. Nothing was changed." }
 $env:DATABASE_URL = EnvValue $envFile 'DATABASE_URL'
+# MBM-401: organizations create databases: check the login may, before any downtime
+if (Test-Path (Join-Path $Stage 'scripts\organizations-db.js')) {
+  Push-Location $Stage
+  try { & node scripts\organizations-db.js can-create-databases; $canCreate = $LASTEXITCODE } finally { Pop-Location }
+  if ($canCreate -ne 0) { Halt "fix the database login above, then run this again. Nothing was changed." }
+}
 
 Step "4. Backup first"
 $backup = Join-Path $PSScriptRoot 'backup-now.ps1'
