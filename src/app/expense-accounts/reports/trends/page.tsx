@@ -2,13 +2,14 @@
 
 export const dynamic = 'force-dynamic'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { ContentLayout } from '@/components/layout/content-layout'
 import { getEffectivePermissions } from '@/lib/permission-utils'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
 import Link from 'next/link'
+import { useBusinessPermissionsContext } from '@/contexts/business-permissions-context'
 
 interface MonthRow {
   month: string
@@ -30,6 +31,7 @@ interface AccountOption {
   id: string
   accountName: string
   accountNumber: string
+  businessId: string | null
 }
 
 export default function MonthlyTrendsReportPage() {
@@ -41,6 +43,13 @@ export default function MonthlyTrendsReportPage() {
   const [loading, setLoading] = useState(true)
   const [year, setYear] = useState(new Date().getFullYear())
   const [accountId, setAccountId] = useState('')
+  // MBM-402: the business the header has selected (umbrella = all businesses)
+  const { currentBusiness, activeBusinesses } = useBusinessPermissionsContext()
+  const defaultBusinessId = currentBusiness && !currentBusiness.isUmbrellaBusiness ? currentBusiness.businessId : ''
+  const [businessId, setBusinessId] = useState(defaultBusinessId)
+  useEffect(() => { setBusinessId(defaultBusinessId); setAccountId('') }, [defaultBusinessId])
+  const reportRequest = useRef(0)
+  const shownAccounts =businessId ? accounts.filter((a) => a.businessId === businessId) : accounts
 
   const formatCurrency = (n: number) =>
     new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n)
@@ -60,17 +69,19 @@ export default function MonthlyTrendsReportPage() {
   useEffect(() => {
     if (status !== 'authenticated') return
     loadReport()
-  }, [year, accountId])
+  }, [year, accountId, businessId])
 
   const loadAccounts = async () => {
     try {
       const res = await fetch('/api/expense-account?limit=100', { credentials: 'include' })
       if (res.ok) {
         const data = await res.json()
-        setAccounts((data.data || []).map((a: any) => ({
+        // MBM-402: the list is data.data.accounts (data.data is an object)
+        setAccounts((data.data?.accounts || []).map((a: any) => ({
           id: a.id,
           accountName: a.accountName,
           accountNumber: a.accountNumber,
+          businessId: a.businessId ?? null,
         })))
       }
     } catch (e) {
@@ -79,20 +90,23 @@ export default function MonthlyTrendsReportPage() {
   }
 
   const loadReport = async () => {
+    const mine = ++reportRequest.current // MBM-402: only the latest request's answer is shown
     try {
       setLoading(true)
       const params = new URLSearchParams({ year: String(year) })
       if (accountId) params.append('accountId', accountId)
+      if (businessId) params.append('businessId', businessId)
       const res = await fetch(`/api/expense-account/reports/trends?${params}`, { credentials: 'include' })
       if (res.ok) {
         const data = await res.json()
+        if (mine !== reportRequest.current) return
         setMonthly(data.data?.monthly || [])
         setYearlyTotals(data.data?.yearlyTotals || null)
       }
     } catch (e) {
       console.error('Error loading trends report:', e)
     } finally {
-      setLoading(false)
+      if (mine === reportRequest.current) setLoading(false)
     }
   }
 
@@ -103,7 +117,7 @@ export default function MonthlyTrendsReportPage() {
   }))
 
   return (
-    <ContentLayout title="Monthly Trends" subtitle="System-wide income vs expenses by month">
+    <ContentLayout title="Monthly Trends" subtitle="Deposits into and payments out of expense accounts, by month (transfers between your own accounts left out)">
       <div className="space-y-6">
         <Link href="/expense-accounts/reports" className="text-sm text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1">
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
@@ -132,6 +146,19 @@ export default function MonthlyTrendsReportPage() {
               </div>
             </div>
             <div className="flex-1 min-w-48">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Business</label>
+              <select
+                value={businessId}
+                onChange={(e) => { setBusinessId(e.target.value); setAccountId('') }}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-sm text-gray-700 dark:text-gray-300"
+              >
+                <option value="">All businesses</option>
+                {activeBusinesses.filter((b) => !b.isUmbrellaBusiness).map((b) => (
+                  <option key={b.businessId} value={b.businessId}>{b.businessName}</option>
+                ))}
+              </select>
+            </div>
+            <div className="flex-1 min-w-48">
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Account</label>
               <select
                 value={accountId}
@@ -139,13 +166,13 @@ export default function MonthlyTrendsReportPage() {
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-sm text-gray-700 dark:text-gray-300"
               >
                 <option value="">All Accounts</option>
-                {accounts.map((a) => (
+                {shownAccounts.map((a) => (
                   <option key={a.id} value={a.id}>{a.accountName} ({a.accountNumber})</option>
                 ))}
               </select>
             </div>
             <button
-              onClick={() => { setYear(new Date().getFullYear()); setAccountId('') }}
+              onClick={() => { setYear(new Date().getFullYear()); setAccountId(''); setBusinessId(defaultBusinessId) }}
               className="px-4 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-600"
             >
               Reset
@@ -157,7 +184,7 @@ export default function MonthlyTrendsReportPage() {
         {yearlyTotals && (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-4 border-l-4 border-green-500">
-              <p className="text-xs text-gray-500 dark:text-gray-400">Total Income</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">Total Deposits</p>
               <p className="text-xl font-bold text-green-600 dark:text-green-400 mt-1">{formatCurrency(yearlyTotals.totalDeposits)}</p>
             </div>
             <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-4 border-l-4 border-red-500">
@@ -190,7 +217,7 @@ export default function MonthlyTrendsReportPage() {
                 <BarChart data={chartData} margin={{ left: 10, right: 10 }}>
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                  <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`} />
+                  <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => (Math.abs(v) < 1000 ? `$${v}` : `$${+(v / 1000).toFixed(1)}k`)} />
                   <Tooltip formatter={(v: any) => formatCurrency(v)} />
                   <Legend />
                   <Bar dataKey="Deposits" fill="#87B5A5" radius={[4, 4, 0, 0]} />
@@ -209,7 +236,7 @@ export default function MonthlyTrendsReportPage() {
                   <thead className="bg-gray-50 dark:bg-gray-700">
                     <tr>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Month</th>
-                      <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Income</th>
+                      <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Deposits</th>
                       <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Expenses</th>
                       <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Net Change</th>
                     </tr>

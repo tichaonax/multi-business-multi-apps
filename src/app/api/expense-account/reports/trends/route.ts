@@ -10,6 +10,8 @@ import { getEffectivePermissions } from '@/lib/permission-utils'
  * Query params:
  * - year: number (default: current year)
  * - accountId: string (optional — filter to single account)
+ * - businessId: string (optional — only that business's accounts; MBM-402)
+ * Transfers between expense accounts are left out on both sides (MBM-402).
  */
 export async function GET(request: NextRequest) {
   try {
@@ -28,12 +30,21 @@ export async function GET(request: NextRequest) {
     const startOfYear = new Date(`${year}-01-01`)
     const endOfYear = new Date(`${year}-12-31T23:59:59.999Z`)
 
-    const depositWhere: any = { depositDate: { gte: startOfYear, lte: endOfYear } }
-    const paymentWhere: any = { status: 'SUBMITTED', paymentDate: { gte: startOfYear, lte: endOfYear } }
+    const businessId = searchParams.get('businessId')
+
+    // MBM-402: transfers between the organization's own accounts are left
+    // out on both sides (they're neither income nor spending).
+    const depositWhere: any = { depositDate: { gte: startOfYear, lte: endOfYear }, sourceType: { not: 'ACCOUNT_TRANSFER' } }
+    const paymentWhere: any = { status: 'SUBMITTED', paymentDate: { gte: startOfYear, lte: endOfYear }, payeeType: { not: 'ACCOUNT_TRANSFER' } }
 
     if (accountId) {
       depositWhere.expenseAccountId = accountId
       paymentWhere.expenseAccountId = accountId
+    }
+    // MBM-402: only the accounts of one business (none given: all accounts)
+    if (businessId) {
+      depositWhere.expenseAccount = { businessId }
+      paymentWhere.expenseAccount = { businessId }
     }
 
     const [deposits, payments] = await Promise.all([
