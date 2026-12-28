@@ -40,6 +40,15 @@ import { SalesExpenseSnapshot } from '@/components/reports/sales-expense-snapsho
 import { ModalPortal } from '@/components/ui/modal-portal'
 import { DailySummaryDetail } from '@/components/dashboard/daily-summary-detail'
 
+// Sales Balance: green when zero or above, red when below zero (shown as -$101.90).
+function salesBalanceClass(v: number | null | undefined) {
+  return (v ?? 0) < 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'
+}
+function formatSalesBalance(v: number | null | undefined) {
+  const n = v ?? 0
+  return `${n < 0 ? '-' : ''}$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
 export default function Dashboard() {
   return (
     <Suspense fallback={<div>Loading...</div>}>
@@ -711,8 +720,8 @@ function DashboardContent() {
                     >
                       💰 Sales Balance
                     </p>
-                    <p className="text-lg font-bold text-emerald-600 dark:text-emerald-400 leading-tight truncate">
-                      ${(revenueBreakdown.summary.totalAccountBalance ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    <p className={`text-lg font-bold leading-tight truncate ${salesBalanceClass(revenueBreakdown.summary.totalAccountBalance)}`}>
+                      {formatSalesBalance(revenueBreakdown.summary.totalAccountBalance)}
                     </p>
                     <p className="text-[11px] text-secondary mt-0.5">
                       Sales: ${(revenueBreakdown.summary.totalRevenue ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -847,8 +856,8 @@ function DashboardContent() {
                         >
                           💰 Sales Balance
                         </p>
-                        <p className="text-lg font-bold text-emerald-600 dark:text-emerald-400 leading-tight truncate">
-                          ${(typeData.totalAccountBalance ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        <p className={`text-lg font-bold leading-tight truncate ${salesBalanceClass(typeData.totalAccountBalance)}`}>
+                          {formatSalesBalance(typeData.totalAccountBalance)}
                         </p>
                         <p className="text-[11px] text-secondary mt-0.5">
                           Sales: ${typeData.totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
