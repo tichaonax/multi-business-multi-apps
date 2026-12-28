@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { salesBalanceForEntryInTx } from '@/lib/sales-balance'
 import { getServerUser } from '@/lib/get-server-user'
 import { isSystemAdmin } from '@/lib/permission-utils'
 import { updateExpenseAccountBalanceTx } from '@/lib/expense-account-utils'
@@ -109,7 +110,7 @@ export async function POST(
         await updateExpenseAccountBalanceTx(tx, pcRequest.expenseAccountId)
 
         // 3. Credit the physical cash bucket — cash/ecocash is back
-        await tx.cashBucketEntry.create({
+        const drawerIn = await tx.cashBucketEntry.create({
           data: {
             businessId: pcRequest.businessId,
             entryType: 'PETTY_CASH_RETURN',
@@ -123,6 +124,7 @@ export async function POST(
             createdBy: user.id,
           } as any,
         })
+        await salesBalanceForEntryInTx(tx, drawerIn, user.id) // MBM-404: Sales Balance follows the drawer
       }
 
       // 5. Settle the request

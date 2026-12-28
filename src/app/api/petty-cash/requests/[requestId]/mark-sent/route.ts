@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { salesBalanceForEntryInTx } from '@/lib/sales-balance'
 import { getServerUser } from '@/lib/get-server-user'
 import { isSystemAdmin } from '@/lib/permission-utils'
 
@@ -55,19 +56,22 @@ export async function POST(
     const now = new Date()
     const amount = Number(pcRequest.approvedAmount)
 
-    await prisma.cashBucketEntry.create({
-      data: {
-        businessId: pcRequest.businessId,
-        entryType: 'PETTY_CASH',
-        direction: 'OUTFLOW',
-        amount,
-        paymentChannel: 'ECOCASH',
-        referenceType: 'PETTY_CASH',
-        referenceId: requestId,
-        notes: `EcoCash: ${ecocashTransactionCode} — ${pcRequest.purpose}`,
-        entryDate: now,
-        createdBy: user.id,
-      },
+    await prisma.$transaction(async (tx: any) => {
+      const drawerOut = await tx.cashBucketEntry.create({
+        data: {
+          businessId: pcRequest.businessId,
+          entryType: 'PETTY_CASH',
+          direction: 'OUTFLOW',
+          amount,
+          paymentChannel: 'ECOCASH',
+          referenceType: 'PETTY_CASH',
+          referenceId: requestId,
+          notes: `EcoCash: ${ecocashTransactionCode} — ${pcRequest.purpose}`,
+          entryDate: now,
+          createdBy: user.id,
+        },
+      })
+      await salesBalanceForEntryInTx(tx, drawerOut, user.id) // MBM-404: Sales Balance follows the drawer
     })
 
     return NextResponse.json({

@@ -355,6 +355,7 @@ export const NAV_ITEMS: NavItem[] = [
 
   // ── Administration ──
   { id: 'system-admin', section: 'admin', label: 'System Administration', emoji: '🛠️', href: '/admin', activePath: '/admin$', show: c => c.admin },
+  { id: 'sales-balance-correction', section: 'admin', label: 'Sales Balance Correction', emoji: '🧮', href: '/admin/sales-balance-correction', show: c => c.admin, keywords: 'drawer payments expenses business account fix' }, // MBM-404
   { id: 'petty-cash-permissions', section: 'admin', label: 'Petty Cash Permissions', emoji: '💵', href: '/admin/petty-cash-permissions', show: c => c.admin },
   { id: 'reverse-payments', section: 'admin', label: 'Reverse Payments', emoji: '↩️', href: '/admin/reverse-payments', show: c => anyOf(c, 'canReversePaymentsToPettyCash'), keywords: 'undo refund petty cash' },
   {

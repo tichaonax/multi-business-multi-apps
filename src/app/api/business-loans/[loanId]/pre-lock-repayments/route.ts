@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { salesBalanceForEntryInTx } from '@/lib/sales-balance'
 import { getServerUser } from '@/lib/get-server-user'
 import { getEffectivePermissions } from '@/lib/permission-utils'
 import { updateExpenseAccountBalanceTx, calculateExpenseAccountBalance } from '@/lib/expense-account-utils'
@@ -132,7 +133,7 @@ export async function POST(
           })
         }
         if (businessId) {
-          await tx.cashBucketEntry.create({
+          const drawerOut = await tx.cashBucketEntry.create({
             data: {
               businessId,
               entryType: 'PAYMENT_APPROVAL',
@@ -146,6 +147,7 @@ export async function POST(
               createdBy: user.id,
             },
           })
+          await salesBalanceForEntryInTx(tx, drawerOut, user.id) // MBM-404: Sales Balance follows the drawer
         }
         repayments.push(repayment)
       }

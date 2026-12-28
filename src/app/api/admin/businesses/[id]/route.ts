@@ -84,6 +84,12 @@ export async function PUT(req: NextRequest, { params }: RouteParams) {
     if (payload.hasOwnProperty('cashRoundingMaxDownDiscount')) {
       updateData.cashRoundingMaxDownDiscount = payload.cashRoundingMaxDownDiscount !== undefined && payload.cashRoundingMaxDownDiscount !== '' ? parseFloat(payload.cashRoundingMaxDownDiscount) : 0.10
     }
+    // MBM-403: drawer float (cash always left in the drawer when internal loans are repaid)
+    if (payload.hasOwnProperty('drawerFloat')) {
+      const f = payload.drawerFloat === undefined || payload.drawerFloat === '' ? 100 : Math.round(parseFloat(payload.drawerFloat) * 100) / 100
+      if (!Number.isFinite(f) || f < 0) return NextResponse.json({ error: 'Drawer float must be an amount of 0 or more' }, { status: 400 })
+      updateData.drawerFloat = f
+    }
     if (payload.hasOwnProperty('transportCostEnabled')) {
       updateData.transportCostEnabled = !!payload.transportCostEnabled
     }

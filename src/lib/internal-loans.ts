@@ -12,6 +12,7 @@
  * ACCOUNT_TRANSFER deposit. Transfers are left out of expense totals.
  */
 import { prisma } from '@/lib/prisma'
+import { salesBalanceForEntryInTx } from '@/lib/sales-balance'
 import { updateExpenseAccountBalanceTx } from '@/lib/expense-account-utils'
 import { createAuditLog } from '@/lib/audit'
 
@@ -249,6 +250,8 @@ export async function borrowInTx(tx: any, plan: BorrowLine[], ctx: BorrowContext
         },
       })
       cashBucketEntryId = entry.id
+      // MBM-404: rent/allocation money back in the drawer → Sales Balance up (it went down when set aside)
+      await salesBalanceForEntryInTx(tx, entry, ctx.approvedBy)
     }
 
     const loan = await tx.internalLoans.create({
@@ -328,5 +331,211 @@ export async function shortAtRequest(accountId: string, businessId: string | nul
   } catch (e) {
     console.error('MBM-403 shortAtRequest:', e)
     return null
+  }
+}
+
+// ── Phase 2: repayment ────────────────────────────────────────────────────────
+
+/**
+ * Cash in the drawer that is not already promised: the drawer balance minus
+ * cash payments waiting for approval on this business's drawer-paid accounts
+ * and cash petty-cash requests not yet approved, and minus the business's
+ * drawer float (cash always left in the drawer). Repaying never touches it.
+ */
+async function spareDrawerCash(db: any, businessId: string): Promise<number> {
+  const balance = await getCashBucketBalance(db, businessId, 'CASH')
+  const accounts = await db.expenseAccounts.findMany({
+    where: { businessId, accountType: { not: 'PERSONAL' } },
+    select: { id: true },
+  })
+  const ids = accounts.map((a: any) => a.id)
+  const preFunded = await getPreFundedAccountIds(db, ids)
+  const drawerPaid = ids.filter((id: string) => !preFunded.has(id))
+  const [waitingPays, waitingPetty] = await Promise.all([
+    drawerPaid.length
+      ? db.expenseAccountPayments.aggregate({
+          where: { expenseAccountId: { in: drawerPaid }, status: { in: ['QUEUED', 'PENDING_APPROVAL'] }, paymentChannel: { not: 'ECOCASH' }, payeeType: { not: 'ACCOUNT_TRANSFER' } },
+          _sum: { amount: true },
+        })
+      : { _sum: { amount: 0 } },
+    db.pettyCashRequests.aggregate({
+      where: { businessId, status: 'PENDING', paymentChannel: { not: 'ECOCASH' } },
+      _sum: { requestedAmount: true },
+    }),
+  ])
+  const biz = await db.businesses.findUnique({ where: { id: businessId }, select: { drawerFloat: true } })
+  const float = Number(biz?.drawerFloat ?? 100)
+  return round2(balance - float - Number(waitingPays._sum.amount ?? 0) - Number(waitingPetty._sum.requestedAmount ?? 0))
+}
+
+export interface RepaymentResult {
+  id: string
+  loanId: string
+  amount: number
+  lenderName: string
+  fromLabel: string
+  remaining: number
+}
+
+/**
+ * Pays back a business's open internal loans, oldest first, from the
+ * borrower's spare money only (drawer: see spareDrawerCash; account: balance
+ * minus waiting payments). Part-payments allowed. One transaction, locked per
+ * business so two runs at once cannot repay the same money twice.
+ */
+export async function repayLoansForBusiness(businessId: string, userId: string, method: 'AUTO_EOD' | 'MANUAL'): Promise<RepaymentResult[]> {
+  const results: RepaymentResult[] = await prisma.$transaction(async (tx: any) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'mbm403-repay:' + businessId}))`
+    const loans = await tx.internalLoans.findMany({
+      where: { businessId, status: { in: ['OUTSTANDING', 'PARTIALLY_REPAID'] } },
+      orderBy: { borrowedAt: 'asc' },
+      include: {
+        lenderAccount: { select: { id: true, accountName: true } },
+        borrowerAccount: { select: { id: true, accountName: true } },
+      },
+    })
+    if (loans.length === 0) return []
+
+    // Spare money per borrower, reduced as it is used.
+    const spare = new Map<string, number>()
+    if (loans.some((l: any) => l.borrowerType === 'CASH_BUCKET')) spare.set('CASH_BUCKET', await spareDrawerCash(tx, businessId))
+    const accIds = [...new Set(loans.filter((l: any) => l.borrowerType === 'ACCOUNT' && l.borrowerAccountId).map((l: any) => l.borrowerAccountId))] as string[]
+    if (accIds.length) {
+      const bal = await balancesFor(tx, accIds)
+      for (const id of accIds) { const b = bal.get(id)!; spare.set(id, round2(b.balance - b.reserved)) }
+    }
+
+    const now = new Date()
+    const done: RepaymentResult[] = []
+    const touched = new Set<string>()
+    for (const loan of loans) {
+      const key = loan.borrowerType === 'CASH_BUCKET' ? 'CASH_BUCKET' : loan.borrowerAccountId
+      const free = spare.get(key) ?? 0
+      const remaining = round2(Number(loan.remainingAmount))
+      const amount = round2(Math.min(free, remaining))
+      if (!(amount > 0)) continue
+      spare.set(key, round2(free - amount))
+
+      const fromLabel = loan.borrowerType === 'CASH_BUCKET' ? 'the cash drawer' : `"${loan.borrowerAccount?.accountName ?? 'account'}"`
+      const note = `Repayment of internal loan (${loan.notes ?? 'borrowed ' + loan.borrowedAt.toISOString().slice(0, 10)})`
+
+      const lenderDeposit = await tx.expenseAccountDeposits.create({
+        data: {
+          expenseAccountId: loan.lenderAccountId,
+          sourceType: 'ACCOUNT_TRANSFER',
+          amount,
+          depositDate: now,
+          autoGeneratedNote: `${note} — from ${fromLabel}`,
+          createdBy: userId,
+        },
+      })
+
+      let borrowerPaymentId: string | null = null
+      let cashBucketEntryId: string | null = null
+      if (loan.borrowerType === 'CASH_BUCKET') {
+        const entry = await tx.cashBucketEntry.create({
+          data: {
+            businessId,
+            entryType: 'INTERNAL_LOAN',
+            direction: 'OUTFLOW',
+            amount,
+            paymentChannel: 'CASH',
+            referenceType: 'INTERNAL_LOAN_REPAYMENT',
+            referenceId: loan.id,
+            notes: `Paid back to "${loan.lenderAccount.accountName}" — ${loan.notes ?? 'internal loan'}`,
+            entryDate: now,
+            createdBy: userId,
+          },
+        })
+        cashBucketEntryId = entry.id
+        // MBM-404: the drawer paying it back (setting it aside again) → Sales Balance down
+        await salesBalanceForEntryInTx(tx, entry, userId)
+      } else {
+        const pay = await tx.expenseAccountPayments.create({
+          data: {
+            expenseAccountId: loan.borrowerAccountId,
+            payeeType: 'ACCOUNT_TRANSFER',
+            paymentType: 'TRANSFER_OUT',
+            amount,
+            paymentDate: now,
+            notes: `${note} — to "${loan.lenderAccount.accountName}"`,
+            status: 'SUBMITTED',
+            createdBy: userId,
+            submittedBy: userId,
+            submittedAt: now,
+            isFullPayment: false,
+            destinationDepositId: lenderDeposit.id,
+          },
+        })
+        borrowerPaymentId = pay.id
+        touched.add(loan.borrowerAccountId)
+      }
+
+      const rep = await tx.internalLoanRepayments.create({
+        data: { loanId: loan.id, amount, repaidAt: now, method, repaidBy: userId, lenderDepositId: lenderDeposit.id, borrowerPaymentId, cashBucketEntryId },
+      })
+      const left = round2(remaining - amount)
+      await tx.internalLoans.update({
+        where: { id: loan.id },
+        data: { remainingAmount: left, status: left <= 0 ? 'REPAID' : 'PARTIALLY_REPAID' },
+      })
+      touched.add(loan.lenderAccountId)
+      done.push({ id: rep.id, loanId: loan.id, amount, lenderName: loan.lenderAccount.accountName, fromLabel, remaining: left })
+    }
+    for (const id of touched) await updateExpenseAccountBalanceTx(tx, id)
+    return done
+  }, { timeout: 30000 })
+
+  for (const r of results) {
+    await createAuditLog({
+      userId,
+      action: 'INTERNAL_LOAN_REPAID',
+      entityType: 'InternalLoan',
+      entityId: r.loanId,
+      businessId,
+      newValues: { repaymentId: r.id, amount: r.amount, method, lenderName: r.lenderName, from: r.fromLabel, remaining: r.remaining },
+    }).catch(e => console.error('MBM-403 audit (repay):', e))
+  }
+  return results
+}
+
+/** Days since a loan was taken (whole days). */
+export const loanAgeDays = (borrowedAt: Date | string) =>
+  Math.floor((Date.now() - new Date(borrowedAt).getTime()) / 86400000)
+
+/**
+ * Loans still open 14+ days: one notification per loan (grouped, so a daily
+ * repeat refreshes it rather than piling up) to the approver and the
+ * business's owners.
+ */
+export async function notifyOverdueLoans(businessId: string): Promise<void> {
+  try {
+    const { emitGroupedNotification } = await import('@/lib/notifications/notification-emitter')
+    const cutoff = new Date(Date.now() - 14 * 86400000)
+    const loans = await prisma.internalLoans.findMany({
+      where: { businessId, status: { in: ['OUTSTANDING', 'PARTIALLY_REPAID'] }, borrowedAt: { lte: cutoff } },
+      include: { lenderAccount: { select: { accountName: true } }, business: { select: { name: true } } },
+    })
+    if (loans.length === 0) return
+    const owners = await prisma.businessMemberships.findMany({
+      where: { businessId, isActive: true, role: 'business-owner' },
+      select: { userId: true },
+    })
+    for (const l of loans as any[]) {
+      const userIds = [...new Set([l.approvedBy, ...owners.map(o => o.userId)].filter(Boolean))]
+      for (const userId of userIds) {
+        await emitGroupedNotification({
+          userId,
+          type: 'LOAN_OVERDUE',
+          title: 'Internal loan not repaid for 14+ days',
+          message: `${l.business?.name ?? 'Business'}: $${Number(l.remainingAmount).toFixed(2)} still owed to "${l.lenderAccount.accountName}" (${loanAgeDays(l.borrowedAt)} days)`,
+          linkUrl: `/expense-accounts/reports/internal-loans`,
+          metadata: { internalLoanId: l.id, businessId },
+          groupKey: `internal-loan-overdue:${l.id}`,
+        })
+      }
+    }
+  } catch (e) {
+    console.error('MBM-403 notifyOverdueLoans:', e)
   }
 }

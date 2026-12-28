@@ -89,6 +89,7 @@ const ENTRY_TYPE_LABEL: Record<string, string> = {
   PETTY_CASH:          '🪙 Petty Cash',
   CASH_ALLOCATION:     '📋 Cash Allocation',
   ECOCASH_CONVERSION:  '📱→💵 Eco-Cash Conversion',
+  INTERNAL_LOAN:       '🔁 Internal Loan',
 }
 
 // ── EOD Summary panel (inline, no navigation) ─────────────────────────────────

@@ -28,6 +28,7 @@ import { LoanBreakdownCard } from '@/components/business/loan-breakdown-card'
 import { LoanPendingActionsWidget } from '@/components/loans/loan-pending-actions-widget'
 import { BusinessLoansWidget } from '@/components/loans/business-loans-widget'
 import { EodAccountsWidget } from '@/components/dashboard/eod-accounts-widget'
+import { InternalLoansCard } from '@/components/dashboard/internal-loans-card'
 import { ExpiryAlertsWidget } from '@/components/inventory/expiry-alerts-widget'
 import { SalespersonEodStatusCard } from '@/components/eod/salesperson-eod-status-card'
 import { ManagerEodStatusWidget } from '@/components/eod/manager-eod-status-widget'
@@ -1197,6 +1198,13 @@ function DashboardContent() {
         {hasPermission('canAccessFinancialData') && (
           <div className="mt-6">
             <LowBalanceAlert />
+          </div>
+        )}
+
+        {/* MBM-403: money still owed between this business's own accounts (hides when none) */}
+        {businessId && hasPermission('canAccessFinancialData') && (
+          <div className="mt-4">
+            <InternalLoansCard businessId={businessId} />
           </div>
         )}
 

@@ -16207,3 +16207,46 @@ Each report:
 - **Nothing typed yet?** It shows your ⭐ shortcuts.
 - **Can't find a page?** Then you don't have access to it in this business. Switch business, or ask your manager.
 - The side menu (desktop and phone) and this search use the same list of pages, so they always match.
+
+## 90. 📒 Entering Expenses From the Paper Book
+
+When expenses were written in a book instead of the system, the business's cash and account balances look higher than they really are. Enter every book expense once, with the date written in the book, so the numbers become correct. Do this **for each business separately**.
+
+**Before you start (owner or admin)**
+- The person typing up the book needs **Make Payments** in that business, and **Enter Historical Data** if any entry is more than 30 days old.
+- Whoever approves needs **Approve Borrowing Between Accounts** to say the money came from an account such as Rent. Owners and admins have it already.
+
+**Step 1 — Type up one page of the book**
+1. Switch to the business in the top bar.
+2. **Expense Accounts** → open the business's expense account → **Payments** tab.
+3. Tick **📒 Entering expenses from the paper book**.
+4. For each line on the page: choose the payee and category, enter the amount, set the **date written in the book**, choose Cash or EcoCash, and add a note such as *Book p.14* → **Add to Batch**.
+5. Check the list against the page, then **Submit**. Nothing is paid yet: the entries wait for approval, marked as paper entries.
+6. Write *entered* and the date on the book page, so nobody enters it twice.
+
+**Step 2 — Approve them (cashier or manager)**
+1. **Pending Actions** → **Review Payments** for the business, or **Expense Accounts → Payment Batches** → the batch → **Review**.
+2. Each book entry shows **📒 Paper · dated …**. Check it against the book. **Reject** duplicates or mistakes, with a reason.
+3. For each one, choose **Paid from**:
+   - **💵 Cash drawer**: the money came out of the day's takings.
+   - **An account (e.g. Rent)**: the money came out of that envelope. It is recorded as a loan from that account to the drawer and is paid back automatically at end of day (see *Internal Loans*).
+4. **Approve** each one, then **Process**.
+
+**What changes once they are approved**
+- **🪣 Cash Box (Free)** goes down by every entry paid from the drawer.
+- **🔒 Earmarked** goes down too. For an entry paid from Rent (or another account), that account's balance goes down instead, and **Internal Loans** shows what the drawer owes it.
+- **Expense reports and profit** show each expense on the day written in the book, next to that day's sales.
+- Past end-of-day reports and locked cash allocations are not changed; the money moves on the day you approve.
+
+**Tips**
+- Enter the book oldest page first, one page per batch, so it is easy to check.
+- If the drawer does not have enough cash for an entry paid from the drawer, the approval offers to cover it from the business's other accounts.
+- **Drawer float:** in the business settings (or on **Expense Reports → 🔁 Internal Loans**), set how much cash always stays in the drawer ($100 unless changed). Loans are only paid back from cash above that amount.
+
+## 91. 🧮 Sales Balance and Payments From the Cash Drawer
+
+- **Sales Balance now goes down whenever money leaves the cash drawer:** approved expenses, petty cash handed out, and loan repayments paid from the drawer. Petty cash handed back puts it up again.
+- **An expense "Paid from" Rent (or another account)** doesn't change Sales Balance, because that money already came off when it was set aside. When the drawer later pays the account back, Sales Balance goes down then.
+- **Older payments (one-time fix, admins):** **Administration → 🧮 Sales Balance Correction** lists, for each business, the drawer payments from before this change that never came off Sales Balance, with Sales Balance now and after. Open a business to see each payment. Press **Apply** to correct that business; nothing changes before that, and it can only be done once.
+- Payments from before a business's last manual balance correction are left out, because that correction already set the right figure.
+- A Sales Balance below zero shows in red. Check that business's sales and payments with your manager.

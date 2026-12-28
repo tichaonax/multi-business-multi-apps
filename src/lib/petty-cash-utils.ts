@@ -1,4 +1,5 @@
 import { updateExpenseAccountBalanceTx } from '@/lib/expense-account-utils'
+import { salesBalanceForEntryInTx } from '@/lib/sales-balance'
 
 /**
  * Approve a petty cash request within a Prisma transaction.
@@ -49,7 +50,7 @@ export async function approvePettyCashInTx(
   if (!skipBucketEntry) {
     const isEcocash = pcRequest.paymentChannel === 'ECOCASH'
     if (!isEcocash) {
-      await tx.cashBucketEntry.create({
+      const drawerOut = await tx.cashBucketEntry.create({
         data: {
           businessId: pcRequest.businessId,
           entryType: 'PETTY_CASH',
@@ -63,6 +64,7 @@ export async function approvePettyCashInTx(
           createdBy: approverId,
         },
       })
+      await salesBalanceForEntryInTx(tx, drawerOut, approverId) // MBM-404: Sales Balance follows the drawer
     }
   }
 

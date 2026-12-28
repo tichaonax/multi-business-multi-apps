@@ -72,6 +72,7 @@ function BusinessManagePageContent() {
     cashRoundingStep?: string
     cashRoundingUpThreshold?: string
     cashRoundingMaxDownDiscount?: string
+    drawerFloat?: string
   } | null>(null)
   const [editBusinessId, setEditBusinessId] = useState<string | null>(null)
   const { format: globalDateFormat } = useDateFormat();
@@ -438,6 +439,7 @@ function BusinessManagePageContent() {
                               cashRoundingStep: biz?.cashRoundingStep !== undefined ? Number(biz.cashRoundingStep).toFixed(2) : '0.50',
                               cashRoundingUpThreshold: biz?.cashRoundingUpThreshold !== undefined ? Number(biz.cashRoundingUpThreshold).toFixed(2) : '0.05',
                               cashRoundingMaxDownDiscount: biz?.cashRoundingMaxDownDiscount !== undefined ? Number(biz.cashRoundingMaxDownDiscount).toFixed(2) : '0.10',
+                              drawerFloat: biz?.drawerFloat !== undefined && biz?.drawerFloat !== null ? Number(biz.drawerFloat).toFixed(2) : '100.00',
                             })
                             setEditBusinessId(id)
                             setShowEditBusiness(true)

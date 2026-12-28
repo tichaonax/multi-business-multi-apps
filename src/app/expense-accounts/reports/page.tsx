@@ -53,6 +53,13 @@ const REPORT_CARDS = [
     color: 'red',
   },
   {
+    href: '/expense-accounts/reports/internal-loans',
+    emoji: '🔁',
+    title: 'Internal Loans',
+    description: 'Money borrowed between this business\'s own accounts to cover shortfalls — who asked, who approved, what is paid back.',
+    color: 'amber',
+  },
+  {
     href: '/expense-accounts/reports/lending',
     emoji: '🤝',
     title: 'Lending Portfolio',

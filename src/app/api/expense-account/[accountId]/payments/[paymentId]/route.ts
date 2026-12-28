@@ -2,6 +2,7 @@ import { syncPaymentVehicleCosts } from '@/lib/vehicles/payment-vehicle-cost'
 import { removeLinkedVehicleRecord } from '@/lib/vehicles/create-linked-vehicle-record'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { salesBalanceForEntryInTx } from '@/lib/sales-balance'
 import {
   validatePaymentAmount,
   validatePaymentEdit,
@@ -365,7 +366,7 @@ export async function PATCH(
             },
           })
           // Create CashBucketEntry OUTFLOW for EcoCash
-          await tx.cashBucketEntry.create({
+          const drawerOut = await tx.cashBucketEntry.create({
             data: {
               businessId,
               entryType: 'PAYMENT_APPROVAL',
@@ -379,6 +380,7 @@ export async function PATCH(
               createdBy: user.id,
             },
           })
+          await salesBalanceForEntryInTx(tx, drawerOut, user.id) // MBM-404: Sales Balance follows the drawer
           const p = await tx.expenseAccountPayments.update({
             where: { id: paymentId },
             data: { status: 'PAID', paidAt },
@@ -437,7 +439,7 @@ export async function PATCH(
             createdBy: user.id,
           },
         })
-        await tx.cashBucketEntry.create({
+        const drawerOut = await tx.cashBucketEntry.create({
           data: {
             businessId,
             entryType: 'PAYMENT_APPROVAL',
@@ -451,6 +453,7 @@ export async function PATCH(
             createdBy: user.id,
           },
         })
+        await salesBalanceForEntryInTx(tx, drawerOut, user.id) // MBM-404: Sales Balance follows the drawer
         const p = await tx.expenseAccountPayments.update({
           where: { id: paymentId },
           data: { status: 'PAID', paidAt },

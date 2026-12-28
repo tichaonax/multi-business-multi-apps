@@ -1,6 +1,7 @@
 import { syncPaymentVehicleCosts } from '@/lib/vehicles/payment-vehicle-cost'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { salesBalanceForEntryInTx } from '@/lib/sales-balance'
 import { getServerUser } from '@/lib/get-server-user'
 import { getEffectivePermissions } from '@/lib/permission-utils'
 import { updateExpenseAccountBalanceTx, calculateExpenseAccountBalance } from '@/lib/expense-account-utils'
@@ -264,7 +265,7 @@ export async function POST(
         // Pre-funded (rent, auto-deposit) payments skip the bucket — their balance is in the expense account.
         // EcoCash payments are only approved here — CashBucketEntry is created when "Mark as Sent" later.
         if (nonPreFundedCashApproved.length > 0) {
-          await tx.cashBucketEntry.create({
+          const drawerOut = await tx.cashBucketEntry.create({
             data: {
               businessId: batch.businessId,
               entryType: 'PAYMENT_APPROVAL',
@@ -278,6 +279,7 @@ export async function POST(
               createdBy: user.id,
             },
           })
+          await salesBalanceForEntryInTx(tx, drawerOut, user.id) // MBM-404: Sales Balance follows the drawer
         }
 
         // For CASH payments: create deposit + PaymentBatchSubmissions per expense account

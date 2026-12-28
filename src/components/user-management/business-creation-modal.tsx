@@ -45,6 +45,7 @@ interface BusinessCreationModalProps {
     cashRoundingStep?: string
     cashRoundingUpThreshold?: string
     cashRoundingMaxDownDiscount?: string
+    drawerFloat?: string
   }
   // Optional: HTTP method override for the form (default POST). Use 'PUT' for edit.
   method?: 'POST' | 'PUT'
@@ -108,6 +109,7 @@ export function BusinessCreationModal({ onClose, onSuccess, onError, initial, me
     cashRoundingStep: initial?.cashRoundingStep || '0.50',
     cashRoundingUpThreshold: initial?.cashRoundingUpThreshold || '0.05',
     cashRoundingMaxDownDiscount: initial?.cashRoundingMaxDownDiscount || '0.10',
+    drawerFloat: initial?.drawerFloat || '100.00',
   })
   const [loading, setLoading] = useState(false)
   const [hasRentAccount, setHasRentAccount] = useState(false)
@@ -139,6 +141,7 @@ export function BusinessCreationModal({ onClose, onSuccess, onError, initial, me
             cashRoundingStep: cfg.cashRoundingStep !== undefined ? Number(cfg.cashRoundingStep).toFixed(2) : prev.cashRoundingStep,
             cashRoundingUpThreshold: cfg.cashRoundingUpThreshold !== undefined ? Number(cfg.cashRoundingUpThreshold).toFixed(2) : prev.cashRoundingUpThreshold,
             cashRoundingMaxDownDiscount: cfg.cashRoundingMaxDownDiscount !== undefined ? Number(cfg.cashRoundingMaxDownDiscount).toFixed(2) : prev.cashRoundingMaxDownDiscount,
+            drawerFloat: cfg.drawerFloat !== undefined ? Number(cfg.drawerFloat).toFixed(2) : prev.drawerFloat,
           }))
         })
         .catch(() => {/* silently ignore, initial values remain */})
@@ -729,6 +732,25 @@ export function BusinessCreationModal({ onClose, onSuccess, onError, initial, me
                         </p>
                       </div>
                     )}
+
+                    {/* MBM-403: cash always left in the drawer when internal loans are repaid */}
+                    <div className="p-3 bg-gray-50 dark:bg-neutral-700/50 rounded-md border border-gray-200 dark:border-neutral-700">
+                      <label htmlFor="drawerFloat" className="block text-sm font-medium text-gray-900 dark:text-neutral-100">
+                        Drawer float ($)
+                      </label>
+                      <p className="text-xs text-gray-500 dark:text-neutral-400 mb-2">
+                        Cash always left in the cash drawer. Money borrowed between this business's accounts is paid back at end of day only from cash above this amount.
+                      </p>
+                      <input
+                        id="drawerFloat"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={formData.drawerFloat}
+                        onChange={(e) => setFormData({ ...formData, drawerFloat: e.target.value })}
+                        className="w-32 px-2 py-1.5 text-sm border rounded bg-white dark:bg-neutral-700 border-gray-300 dark:border-neutral-600 text-primary"
+                      />
+                    </div>
 
                     <div className="flex items-center justify-between p-3 bg-gray-50 dark:bg-neutral-700/50 rounded-md border border-gray-200 dark:border-neutral-700">
                       <div className="flex-1">

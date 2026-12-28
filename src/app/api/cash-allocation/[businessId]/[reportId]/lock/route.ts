@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { getServerUser } from '@/lib/get-server-user'
 import { getEffectivePermissions } from '@/lib/permission-utils'
 import { processRentTransfer } from '@/lib/eod-utils'
+import { repayLoansForBusiness, notifyOverdueLoans, type RepaymentResult } from '@/lib/internal-loans'
 
 type Params = { params: Promise<{ businessId: string; reportId: string }> }
 
@@ -312,11 +313,23 @@ export async function POST(request: NextRequest, { params }: Params) {
       console.error('[cash-allocation/lock] Cash bucket entries failed (non-fatal):', bucketErr)
     }
 
+    // MBM-403 Phase 2: the day's cash is now in the drawer — pay back internal
+    // loans from money not already promised (oldest first), then remind owners
+    // about loans open 14+ days. Never fails the lock.
+    let internalLoansRepaid: RepaymentResult[] = []
+    try {
+      internalLoansRepaid = await repayLoansForBusiness(businessId, user.id, 'AUTO_EOD')
+    } catch (repayErr) {
+      console.error('[cash-allocation/lock] MBM-403 internal loan repayment failed (non-fatal):', repayErr)
+    }
+    await notifyOverdueLoans(businessId)
+
     return NextResponse.json({
       report: { ...lockedReport, lockerName: user.name },
       lineItems: finalLineItems,
       skippedDeductions: skipOutflow,
       cashDiscrepancyWarning,
+      internalLoansRepaid,
     })
   } catch (err) {
     console.error('[POST /api/cash-allocation/lock]', err)
