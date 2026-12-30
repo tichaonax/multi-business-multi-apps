@@ -162,6 +162,7 @@ model BusinessCustomers {
   restaurant_credit_payments RestaurantCreditPayments[]
   order_cancellations        OrderCancellation[]        @relation("CustomerOrderCancellations")
   vehicle_service_jobs       VehicleServiceJobs[]
+  customer_item_request_demands CustomerItemRequestDemands[]
 
   @@map("business_customers")
 }
@@ -334,6 +335,7 @@ model BusinessProducts {
   vehicle_part_compatibility  VehiclePartCompatibility[]
   product_tags                ProductTags[]
   sample_offers               SampleOffers[]
+  customer_item_requests      CustomerItemRequests[]
 
   @@unique([businessId, sku])
   @@map("business_products")
@@ -698,6 +700,7 @@ model Businesses {
   product_price_history                                                    ProductPriceHistory[]
   restaurant_expense_items                                                 RestaurantExpenseItems[]
   restaurant_expense_transactions                                          RestaurantExpenseTransactions[]
+  customer_item_requests                                                   CustomerItemRequests[]
 
   @@map("businesses")
 }
@@ -9591,4 +9594,66 @@ model UserPageVisits {
   @@unique([userId, path])
   @@index([userId])
   @@map("user_page_visits")
+}
+
+// MBM-405: items customers asked for that the business doesn't stock (wish list), from the POS
+model CustomerItemRequests {
+  id           String                       @id @default(uuid())
+  businessId   String
+  description  String
+  details      String?
+  status       String                       @default("NEW") // NEW, UNDER_REVIEW, ORDERED, IN_STOCK, CUSTOMERS_NOTIFIED, DECLINED, CLOSED, EXPIRED
+  productId    String?                      // the inventory item it became, once stocked
+  mergedIntoId String?                      // set when merged into another request (then status CLOSED)
+  createdBy    String?
+  createdAt    DateTime                     @default(now())
+  updatedAt    DateTime                     @updatedAt
+  lastDemandAt DateTime                     @default(now()) // latest customer who asked: the 3-month expiry counts from here
+  closedAt     DateTime?
+  businesses   Businesses                   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  product      BusinessProducts?            @relation(fields: [productId], references: [id], onDelete: SetNull)
+  demands      CustomerItemRequestDemands[]
+  history      CustomerItemRequestHistory[]
+
+  @@index([businessId, status])
+  @@map("customer_item_requests")
+}
+
+model CustomerItemRequestDemands {
+  id            String               @id @default(uuid())
+  requestId     String
+  customerId    String?              // linked customer record, when the phone matched one
+  customerName  String?
+  customerPhone String?
+  phoneKey      String?              // digits only, 263 country code: matches whatever format was typed
+  quantity      Int                  @default(1)
+  expectedBy    DateTime?            // when the customer would likely buy
+  expectedLabel String?              // TODAY, THIS_WEEK, THIS_MONTH, WITHIN_3_MONTHS, NOT_SURE
+  notes         String?
+  timesAsked    Int                  @default(1)
+  lastAskedAt   DateTime             @default(now())
+  status        String               @default("WAITING") // WAITING, NOTIFIED, PURCHASED, NOT_INTERESTED
+  createdBy     String?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+  request       CustomerItemRequests @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  customer      BusinessCustomers?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@index([requestId])
+  @@index([phoneKey])
+  @@map("customer_item_request_demands")
+}
+
+model CustomerItemRequestHistory {
+  id         String               @id @default(uuid())
+  requestId  String
+  fromStatus String?
+  toStatus   String
+  note       String?
+  userId     String?              // null = the system (auto-expiry)
+  createdAt  DateTime             @default(now())
+  request    CustomerItemRequests @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([requestId])
+  @@map("customer_item_request_history")
 }

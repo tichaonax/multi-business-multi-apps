@@ -83,7 +83,7 @@ export const PATH_RULES: [string, string][] = [
   ['/api/socket', 'core'], ['/api/suppliers', 'core'], ['/api/supplier-categories', 'core'], ['/api/persons', 'core'], ['/api/id-format-templates', 'core'],
   ['/api/manager-override', 'core'], ['/api/pending-tasks', 'core'], ['/api/audit', 'core'], ['/api/backup', 'core'], ['/reports', 'core'], ['/api/reports', 'core'],
   // ── point of sale (core) ──
-  ['/universal', 'pos'], ['/api/universal', 'pos'], ['/api/pos', 'pos'], ['/api/orders', 'pos'], ['/api/products', 'pos'], ['/customers', 'pos'], ['/api/customers', 'pos'],
+  ['/universal', 'pos'], ['/api/universal', 'pos'], ['/api/pos', 'pos'], ['/api/orders', 'pos'], ['/api/products', 'pos'], ['/customers', 'pos'], ['/api/customers', 'pos'], ['/customer-requests', 'pos'], ['/api/customer-requests', 'pos'], // MBM-405
   ['/api/business/*/products', 'pos'], ['/api/business/orders', 'pos'], ['/reports/orders', 'pos'], ['/reports/cancellations', 'pos'], ['/api/reports/cancellations', 'pos'],
   ['/admin/invoices', 'pos'], ['/admin/products', 'pos'], ['/api/admin/products', 'pos'],
   // ── system administrator: creating admins and businesses moves to /system (MBM-384 B1) ──

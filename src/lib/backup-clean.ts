@@ -640,6 +640,17 @@ export async function createCleanBackup(
       }
     })
 
+    // MBM-405: customer item requests (wish list) + their customers + status history
+    businessData.customerItemRequests = await prisma.customerItemRequests.findMany({
+      where: { businessId: { in: businessIds } }
+    })
+    businessData.customerItemRequestDemands = await prisma.customerItemRequestDemands.findMany({
+      where: { request: { businessId: { in: businessIds } } }
+    })
+    businessData.customerItemRequestHistory = await prisma.customerItemRequestHistory.findMany({
+      where: { request: { businessId: { in: businessIds } } }
+    })
+
     // 30. Promo Campaigns and Customer Rewards
     businessData.promoCampaigns = await prisma.promoCampaigns.findMany({
       where: { businessId: { in: businessIds } }
@@ -2030,7 +2041,7 @@ export async function createCleanBackup(
     // 6.53.0 (2026-11-28): MBM-360 userPageVisits.
     // 6.54.0 (2026-11-29): MBM-371 inventoryAlertAcknowledgements.
     // 6.56.0 (2026-12-09): MBM-396 backEntryDays.
-    schemaVersion: '6.57.0', // MBM-403: internalLoans, internalLoanRepayments
+    schemaVersion: '6.58.0', // MBM-405: customerItemRequests, customerItemRequestDemands, customerItemRequestHistory (6.57.0 MBM-403: internalLoans, internalLoanRepayments)
     checksums: {
       businessData: businessDataChecksum,
       deviceData: deviceDataChecksum

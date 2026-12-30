@@ -158,6 +158,9 @@ export const RESTORE_ORDER = [
   'businessTransactions',
   'customerLaybys',
   'customerLaybyPayments',
+  'customerItemRequests',       // MBM-405: depends on businesses + businessProducts
+  'customerItemRequestDemands', // MBM-405: depends on customerItemRequests + businessCustomers
+  'customerItemRequestHistory', // MBM-405: depends on customerItemRequests
 
   // Restaurant Credit Payments (MBM-206 / 20260506 — unique on orderId)
   'restaurantCreditPayments', // Depends on businesses, businessOrders, businessCustomers

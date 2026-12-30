@@ -19,6 +19,7 @@ import { workstationAgentHub } from './src/lib/workstation-agents/agent-hub'
 import { startAutoGenerateScheduler } from './src/lib/r710/auto-generate-scheduler'
 import { startBusinessTargetRecalculationScheduler } from './src/lib/business-targets/recalculate-all-targets-scheduler'
 import { startComboRequestExpiryScheduler } from './src/lib/expense-account/combo-request-expiry-scheduler'
+import { startCustomerRequestExpiryScheduler } from './src/lib/customer-requests-expiry-scheduler' // MBM-405
 import { startReceiptReminderScheduler } from './src/lib/expense-account/receipt-reminder-scheduler'
 import { startVehicleLicenseReminderScheduler } from './src/lib/vehicles/license-reminder-scheduler'
 import { startFarmAlertsScheduler } from './src/lib/farm-control/alerts-poller'
@@ -229,6 +230,9 @@ Promise.all([app.prepare(), databasesReady]).then(() => {
 
   // Combo Payment Request 30-day auto-expiry sweep + advance warnings.
   startComboRequestExpiryScheduler()
+
+  // MBM-405: customer item requests expire after 3 months without a new customer or an order.
+  startCustomerRequestExpiryScheduler()
 
   // Outstanding receipt-reconciliation daily reminders.
   startReceiptReminderScheduler()

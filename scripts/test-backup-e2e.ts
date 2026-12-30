@@ -28,6 +28,8 @@ const NEW_TABLE_KEYS = [
   // Promotions, Coupons, Meal Program
   'promoCampaigns', 'customerRewards', 'coupons', 'couponUsages',
   'mealProgramParticipants', 'mealProgramEligibleItems', 'mealProgramTransactions',
+  // MBM-405: customer item requests
+  'customerItemRequests', 'customerItemRequestDemands', 'customerItemRequestHistory',
   // Supplier Payments
   'supplierPaymentRequests', 'supplierPaymentRequestItems',
   'supplierPaymentRequestPartials', 'supplierRatings',

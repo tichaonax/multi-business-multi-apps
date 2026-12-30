@@ -194,6 +194,7 @@ export interface CoreBusinessPermissions {
   canManageLaybys: boolean;
   canManageCredit: boolean;
   canViewCustomerReports: boolean;
+  canManageCustomerRequests: boolean;   // MBM-405: customer item requests: status, merge, reopen, report, customer contacts
   canExportCustomerData: boolean;
   canLinkCustomerAccounts: boolean;
 
@@ -1488,6 +1489,7 @@ export const CORE_PERMISSIONS = {
     { key: 'canManageLaybys', label: 'Manage Laybys' },
     { key: 'canManageCredit', label: 'Manage Credit' },
     { key: 'canViewCustomerReports', label: 'View Customer Reports' },
+    { key: 'canManageCustomerRequests', label: 'Manage Customer Requests (status, merge, report, customer contacts)' },
     { key: 'canExportCustomerData', label: 'Export Customer Data' },
     { key: 'canLinkCustomerAccounts', label: 'Link Customer Accounts' },
   ],
@@ -1668,6 +1670,7 @@ export const BUSINESS_OWNER_PERMISSIONS: CoreBusinessPermissions = {
   canManageLaybys: true,
   canManageCredit: true,
   canViewCustomerReports: true,
+  canManageCustomerRequests: true,
   canExportCustomerData: true,
   canLinkCustomerAccounts: true,
 
@@ -1858,6 +1861,7 @@ export const BUSINESS_MANAGER_PERMISSIONS: CoreBusinessPermissions = {
   canManageLaybys: true,
   canManageCredit: true,
   canViewCustomerReports: true,
+  canManageCustomerRequests: true,
   canExportCustomerData: true,
   canLinkCustomerAccounts: true,
 
@@ -2050,6 +2054,7 @@ export const BUSINESS_EMPLOYEE_PERMISSIONS: CoreBusinessPermissions = {
   canManageLaybys: false,
   canManageCredit: false,
   canViewCustomerReports: true,
+  canManageCustomerRequests: false,
   canExportCustomerData: false,
   canLinkCustomerAccounts: false,
 
@@ -2242,6 +2247,7 @@ export const BUSINESS_READ_ONLY_PERMISSIONS: CoreBusinessPermissions = {
   canManageLaybys: false,
   canManageCredit: false,
   canViewCustomerReports: true,
+  canManageCustomerRequests: false,
   canExportCustomerData: false,
   canLinkCustomerAccounts: false,
 
@@ -2435,6 +2441,7 @@ export const BUSINESS_DELIVERY_DRIVER_PERMISSIONS: CoreBusinessPermissions = {
   canManageLaybys: false,
   canManageCredit: false,
   canViewCustomerReports: false,
+  canManageCustomerRequests: false,
   canExportCustomerData: false,
   canLinkCustomerAccounts: false,
 
@@ -2630,6 +2637,7 @@ export const BUSINESS_RESTAURANT_ASSOCIATE_PERMISSIONS: CoreBusinessPermissions 
   canManageLaybys: false,
   canManageCredit: false,
   canViewCustomerReports: false,  // ❌ NO REPORTS
+  canManageCustomerRequests: false,
   canExportCustomerData: false,
   canLinkCustomerAccounts: false,
 
@@ -2823,6 +2831,7 @@ export const BUSINESS_SALESPERSON_PERMISSIONS: CoreBusinessPermissions = {
   canManageLaybys: false,
   canManageCredit: false,
   canViewCustomerReports: false,  // No reports access
+  canManageCustomerRequests: false,
   canExportCustomerData: false,
   canLinkCustomerAccounts: false,
 
@@ -3013,6 +3022,7 @@ export const SYSTEM_ADMIN_PERMISSIONS: CoreBusinessPermissions = {
   canManageLaybys: true,
   canManageCredit: true,
   canViewCustomerReports: true,
+  canManageCustomerRequests: true,
   canExportCustomerData: true,
   canLinkCustomerAccounts: true,
 

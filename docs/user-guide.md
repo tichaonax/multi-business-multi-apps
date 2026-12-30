@@ -300,6 +300,11 @@
 85. [Inventory Tabs — Pages and the Date Range Picker](#85-inventory-tabs--pages-and-the-date-range-picker)
 86. [Inventory Analytics Reports](#86-inventory-analytics-reports)
 87. [Payment Requests — Who Each Item Was Paid To](#87-payment-requests--who-each-item-was-paid-to)
+88. [About MBM — Which Version Am I On?](#88-about-mbm--which-version-am-i-on)
+89. [Find a Page (Ctrl+K)](#89--find-a-page-ctrlk)
+90. [Entering Expenses From the Paper Book](#90--entering-expenses-from-the-paper-book)
+91. [Sales Balance and Payments From the Cash Drawer](#91--sales-balance-and-payments-from-the-cash-drawer)
+92. [Customer Requests (Items Customers Ask For)](#92--customer-requests-items-customers-ask-for)
 
 ---
 
@@ -16250,3 +16255,35 @@ When expenses were written in a book instead of the system, the business's cash 
 - **Older payments (one-time fix, admins):** **Administration → 🧮 Sales Balance Correction** lists, for each business, the drawer payments from before this change that never came off Sales Balance, with Sales Balance now and after. Open a business to see each payment. Press **Apply** to correct that business; nothing changes before that, and it can only be done once.
 - Payments from before a business's last manual balance correction are left out, because that correction already set the right figure.
 - A Sales Balance below zero shows in red. Check that business's sales and payments with your manager.
+
+## 92. 🙋 Customer Requests (Items Customers Ask For)
+
+When a customer asks for something the business doesn't stock, record it in the system instead of on paper. Requests are kept per business, grouped by item and ranked by how many customers want it, so they can guide what to order.
+
+**On the POS (anyone working the till)**
+1. Press **🙋 Customer Request** in the bar at the top of the POS, next to **🧾 Receipts**. A pop-up opens over the sale; the cart stays as it is.
+2. Type the item, e.g. *Size 8 school shoes, black*. If someone already asked for something similar, it shows underneath: tap it to add this customer to that request instead of starting a new one.
+3. Add brand, size or notes and the quantity if you know them.
+4. **Ask for a phone number** (and name), so the business can call them when it arrives. If the number belongs to an existing customer, the pop-up shows who (for example *Existing customer: Jokonya (RES-CUST-000011)*) and links the request to them. Their customer details are never changed from here. Any format works: *077 123 4567*, *0771234567* and *+263 77 123 4567* are the same number.
+5. Choose when they would buy (Today, This week, This month, Within 3 months, Not sure), then **Save request**.
+
+If the same customer asks again for the same item, it counts as a repeat on their entry, not a second customer.
+
+**The list: Tools → 🙋 Customer Requests**
+- Shows each item with the number of customers, the total quantity, the soonest they'd buy, when it was last asked for, and its status. Most customers first; sort by quantity, soonest, most recent or status.
+- Everyone working in the business sees the list. **Customer names and phone numbers are shown only to managers** (the *Manage Customer Requests* permission: owners, managers and admins have it).
+
+**Managing a request (managers)**: open it from the list.
+- **Status**: New → Under review → Ordered → In stock → Customers notified, or Will not stock / Closed. Add a note (e.g. *ordered from supplier X*). Every change is kept in the history with who and when.
+- **Inventory item**: once it is stocked, search and link the inventory item; the request moves to *In stock*.
+- **Customers waiting**: 📞 **Call** or 💬 **WhatsApp** each customer. WhatsApp opens a chat with a ready message (*the item you asked for is now in stock…*) and marks them *Notified*. You can also mark a customer *Bought* or *No longer interested*.
+- **Merge**: if the same item was entered with different wording, merge it into the other request. Its customers move across (no one is counted twice) and it is closed.
+
+**Expiry**
+- A request still *New* or *Under review* expires automatically after **3 months without a new customer asking for it**. Each new customer starts the 3 months again. The list shows the date.
+- *Ordered* or later never expires.
+- A manager can reopen an expired request (set it back to New); it gets a fresh 3 months.
+
+**Report: 🙋 Customer Requests → 📊 Report (managers)**
+- For this business or **all businesses** you manage. Filters: dates asked, status (Expired included), when they'd buy, and who entered it.
+- Click an item to see its customers with their phone numbers. **⬇ PDF** and **⬇ CSV** download what is shown.

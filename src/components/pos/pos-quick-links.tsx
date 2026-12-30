@@ -5,10 +5,12 @@
 // people who can see the business's reports (the sidebar's own rule); then
 // the user's own most used pages ("My shortcuts", learned per user).
 import Link from 'next/link'
+import { useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { useBusinessPermissionsContext } from '@/contexts/business-permissions-context'
 import { useMyShortcuts } from '@/components/shortcuts/my-shortcuts'
 import { shortcutPath, shortcutBusiness, shortcutDisplayName } from '@/lib/shortcuts/page-shortcuts'
+import { CustomerRequestModal } from '@/components/pos/customer-request-modal'
 
 // Business types with their own End of Day / Item Sales report pages
 const REPORT_TYPES = ['clothing', 'grocery', 'hardware', 'restaurant']
@@ -21,6 +23,7 @@ export function PosQuickLinks({ businessType, businessId, className = '' }: {
   const { hasPermission, isSystemAdmin } = useBusinessPermissionsContext()
   const { shortcuts } = useMyShortcuts()
   const here = shortcutPath(usePathname() || '')
+  const [requestOpen, setRequestOpen] = useState(false) // MBM-405
   const canReports = isSystemAdmin || hasPermission('canViewWifiReports') || hasPermission('canAccessFinancialData')
   const type = businessType && REPORT_TYPES.includes(businessType) ? businessType : null
   const pill = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 text-sm font-medium text-primary whitespace-nowrap transition-colors'
@@ -40,6 +43,13 @@ export function PosQuickLinks({ businessType, businessId, className = '' }: {
       <Link href={`/universal/receipts${businessId ? `?businessId=${businessId}` : ''}`} className={pill} title="Receipt History">
         🧾 <span className="hidden sm:inline">Receipts</span>
       </Link>
+      {/* MBM-405: an item a customer asked for that we don't stock; opens over the sale, which stays as it is */}
+      {businessId && (
+        <button type="button" onClick={() => setRequestOpen(true)} className={pill} title="Customer Request: an item a customer asked for that we don't have">
+          🙋 <span className="hidden sm:inline">Customer Request</span>
+        </button>
+      )}
+      {requestOpen && businessId && <CustomerRequestModal businessId={businessId} onClose={() => setRequestOpen(false)} />}
       {canReports && type && (
         <>
           <Link href={`/${type}/reports/daily-item-sales`} className={pill} title="Item Sales">

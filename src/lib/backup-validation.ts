@@ -295,6 +295,7 @@ const SKIP_BUSINESS_SCOPING = new Set([
   'invoiceItems',
   'businessOrderItems',
   'customerLaybyPayments',
+  'customerItemRequestDemands', 'customerItemRequestHistory', // MBM-405: scoped through customerItemRequests
   'employeeContracts',
   'contractBenefits',
   'contractRenewals',
