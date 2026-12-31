@@ -891,7 +891,8 @@ export async function POST(request: NextRequest) {
                     saleChannel: 'POS',
                     soldBy: user.id,
                     soldAt: new Date(),
-                    receiptPrinted: false
+                    receiptPrinted: false,
+                    orderId: order.id // MBM-406
                   }
                 })
 
@@ -1001,6 +1002,7 @@ export async function POST(request: NextRequest) {
                     saleAmount: item.unitPrice,
                     paymentMethod: orderData.paymentMethod || 'CASH',
                     soldBy: user.id,
+                    orderId: order.id, // MBM-406
                   }, tx)
                 : await generateAndSellR710Token({
                     businessId: orderData.businessId,
@@ -1008,7 +1010,8 @@ export async function POST(request: NextRequest) {
                     saleAmount: item.unitPrice,
                     paymentMethod: orderData.paymentMethod || 'CASH',
                     soldBy: user.id,
-                    saleChannel: 'POS'
+                    saleChannel: 'POS',
+                    orderId: order.id // MBM-406
                   }, tx)
 
               issuedIds.push(saleResult.token.id)
@@ -1141,7 +1144,8 @@ export async function POST(request: NextRequest) {
                   saleAmount: 0,
                   paymentMethod: orderData.paymentMethod || 'CASH',
                   soldBy: user.id,
-                  saleChannel: 'POS'
+                  saleChannel: 'POS',
+                  orderId: order.id // MBM-406
                 }, tx)
                 generatedR710Tokens.push({
                   itemName: 'Free WiFi (Reward)',

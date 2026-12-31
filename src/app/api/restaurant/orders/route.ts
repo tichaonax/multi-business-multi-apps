@@ -784,6 +784,7 @@ export async function POST(req: NextRequest) {
                 saleChannel: 'POS', // POS sales go through business POS
                 soldAt: new Date(),
                 receiptPrinted: false,
+                orderId: newOrder.id, // MBM-406
               },
             });
           }
@@ -880,8 +881,8 @@ export async function POST(req: NextRequest) {
               select: { id: true },
             })
             const saleResult = pooled
-              ? await sellExistingR710Token({ businessId, tokenId: pooled.id, saleAmount: itemPrice, paymentMethod, soldBy: user.id })
-              : await generateAndSellR710Token({ businessId, tokenConfigId: item.tokenConfigId, saleAmount: itemPrice, paymentMethod, soldBy: user.id, saleChannel: 'POS' })
+              ? await sellExistingR710Token({ businessId, tokenId: pooled.id, saleAmount: itemPrice, paymentMethod, soldBy: user.id, orderId: newOrder.id })
+              : await generateAndSellR710Token({ businessId, tokenConfigId: item.tokenConfigId, saleAmount: itemPrice, paymentMethod, soldBy: user.id, saleChannel: 'POS', orderId: newOrder.id })
             issuedIds.push(saleResult.token.id)
             issuedCodes.push(saleResult.token.password)
             generatedR710Tokens.push({
@@ -1080,7 +1081,8 @@ export async function POST(req: NextRequest) {
                     paymentMethod: paymentMethod,
                     saleChannel: 'POS',
                     soldBy: user.id,
-                    soldAt: new Date()
+                    soldAt: new Date(),
+                    orderId: newOrder.id // MBM-406
                   }
                 });
 
@@ -1462,7 +1464,8 @@ export async function POST(req: NextRequest) {
                 saleAmount: 0, // Free reward
                 paymentMethod,
                 soldBy: user.id,
-                saleChannel: 'POS'
+                saleChannel: 'POS',
+                orderId: newOrder.id // MBM-406
               })
               generatedR710Tokens.push({
                 itemName: 'Free WiFi (Reward)',

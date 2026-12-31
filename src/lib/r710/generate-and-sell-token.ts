@@ -26,6 +26,7 @@ export interface GenerateAndSellTokenParams {
   saleChannel?: string
   ecocashFeeAmount?: number
   ecocashTransactionCode?: string
+  orderId?: string // MBM-406: the POS order this token was given with
 }
 
 export interface GenerateAndSellTokenResult {
@@ -67,7 +68,7 @@ export async function generateAndSellR710Token(
   params: GenerateAndSellTokenParams,
   tx?: any
 ): Promise<GenerateAndSellTokenResult> {
-  const { businessId, tokenConfigId, saleAmount, paymentMethod, soldBy, saleChannel = 'POS', ecocashFeeAmount, ecocashTransactionCode } = params
+  const { businessId, tokenConfigId, saleAmount, paymentMethod, soldBy, saleChannel = 'POS', ecocashFeeAmount, ecocashTransactionCode, orderId } = params
 
   // Phase 1: Fetch config + integration (use tx if available, else prisma)
   const db = tx || prisma
@@ -159,7 +160,7 @@ export async function generateAndSellR710Token(
   })
 
   const sale = await recordR710TokenSale(
-    { businessId, tokenId: newToken.id, tokenLabel: newToken.username, packageName: tokenConfig.name, code: newToken.password, saleAmount, paymentMethod, soldBy, ecocashFeeAmount, ecocashTransactionCode },
+    { businessId, tokenId: newToken.id, tokenLabel: newToken.username, packageName: tokenConfig.name, code: newToken.password, saleAmount, paymentMethod, soldBy, ecocashFeeAmount, ecocashTransactionCode, orderId },
     r710ExpenseAccount.id,
     db
   )
@@ -208,11 +209,12 @@ async function recordR710TokenSale(
     soldBy: string
     ecocashFeeAmount?: number
     ecocashTransactionCode?: string
+    orderId?: string // MBM-406
   },
   expenseAccountId: string,
   db: any
 ): Promise<GenerateAndSellTokenResult['sale']> {
-  const { businessId, tokenId, tokenLabel, packageName, code, saleAmount, paymentMethod, soldBy, ecocashFeeAmount, ecocashTransactionCode } = params
+  const { businessId, tokenId, tokenLabel, packageName, code, saleAmount, paymentMethod, soldBy, ecocashFeeAmount, ecocashTransactionCode, orderId } = params
 
   const sale = await db.r710TokenSales.create({
     data: {
@@ -224,6 +226,7 @@ async function recordR710TokenSale(
       saleChannel: 'POS',
       soldBy,
       soldAt: new Date(),
+      ...(orderId ? { orderId } : {}),
       ...(ecocashFeeAmount != null ? { ecocashFeeAmount } : {}),
       ...(ecocashTransactionCode ? { ecocashTransactionCode } : {})
     }
@@ -320,10 +323,10 @@ async function recordR710TokenSale(
  * fall back to generateAndSellR710Token only once the pool is exhausted.
  */
 export async function sellExistingR710Token(
-  params: { businessId: string; tokenId: string; saleAmount: number; paymentMethod: string; soldBy: string },
+  params: { businessId: string; tokenId: string; saleAmount: number; paymentMethod: string; soldBy: string; orderId?: string },
   tx?: any
 ): Promise<GenerateAndSellTokenResult> {
-  const { businessId, tokenId, saleAmount, paymentMethod, soldBy } = params
+  const { businessId, tokenId, saleAmount, paymentMethod, soldBy, orderId } = params
   const db = tx || prisma
 
   const token = await db.r710Tokens.findUnique({
@@ -346,7 +349,7 @@ export async function sellExistingR710Token(
   })
 
   const sale = await recordR710TokenSale(
-    { businessId, tokenId, tokenLabel: token.username, packageName: token.r710_token_configs?.name, code: token.password, saleAmount, paymentMethod, soldBy },
+    { businessId, tokenId, tokenLabel: token.username, packageName: token.r710_token_configs?.name, code: token.password, saleAmount, paymentMethod, soldBy, orderId },
     r710ExpenseAccount.id,
     db
   )

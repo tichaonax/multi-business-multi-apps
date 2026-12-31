@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { businessId, tokenConfigId, saleAmount, paymentMethod, ecocashFeeAmount, ecocashTransactionCode, saleGroupId } = body
+    const { businessId, tokenConfigId, saleAmount, paymentMethod, ecocashFeeAmount, ecocashTransactionCode, saleGroupId, forOrderId } = body
 
     if (!businessId || !tokenConfigId) {
       return NextResponse.json(
@@ -57,6 +57,20 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // MBM-406: a free pass can be saved with the sale it was given with (picked by the cashier).
+    // The sale must be in this business, not cancelled, not a WiFi-only sale, and from the last day.
+    let orderId: string | undefined
+    if (forOrderId && !(Number(saleAmount) > 0)) {
+      const forOrder = await prisma.businessOrders.findFirst({
+        where: { id: String(forOrderId), businessId, status: { not: 'CANCELLED' }, createdAt: { gte: new Date(Date.now() - 24 * 3600000) } },
+        select: { id: true, attributes: true },
+      })
+      if (!forOrder || (forOrder.attributes as any)?.directWifiSale) {
+        return NextResponse.json({ error: 'That sale cannot be used for this WiFi pass' }, { status: 400 })
+      }
+      orderId = forOrder.id
+    }
+
     // Use shared utility to generate and sell token
     const result = await generateAndSellR710Token({
       businessId,
@@ -65,6 +79,7 @@ export async function POST(request: NextRequest) {
       paymentMethod: paymentMethod || 'CASH',
       soldBy: user.id,
       saleChannel: 'DIRECT',
+      ...(orderId ? { orderId } : {}),
       ...(ecocashFeeAmount != null ? { ecocashFeeAmount } : {}),
       ...(ecocashTransactionCode ? { ecocashTransactionCode } : {})
     })

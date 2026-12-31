@@ -305,6 +305,7 @@
 90. [Entering Expenses From the Paper Book](#90--entering-expenses-from-the-paper-book)
 91. [Sales Balance and Payments From the Cash Drawer](#91--sales-balance-and-payments-from-the-cash-drawer)
 92. [Customer Requests (Items Customers Ask For)](#92--customer-requests-items-customers-ask-for)
+93. [WiFi Tokens With Purchases](#93--wifi-tokens-with-purchases)
 
 ---
 
@@ -16287,3 +16288,18 @@ If the same customer asks again for the same item, it counts as a repeat on thei
 **Report: 🙋 Customer Requests → 📊 Report (managers)**
 - For this business or **all businesses** you manage. Filters: dates asked, status (Expired included), when they'd buy, and who entered it.
 - Click an item to see its customers with their phone numbers. **⬇ PDF** and **⬇ CSV** download what is shown.
+
+## 93. 📶 WiFi Tokens With Purchases
+
+A report of every WiFi token given out, next to the purchase it came with: useful to see how much complimentary WiFi goes out and with which sales.
+
+**Giving a free pass with a sale**
+- **At checkout**: add the free WiFi package (e.g. *Lunch Complimentary*) to the cart, or sell today's special (its free WiFi is added automatically). The pass is saved with that sale.
+- **From 📶 R710 WiFi Sales / quick-sell**: when the cart has a free ($0) pass, the confirm step asks **🧾 Free WiFi given with which sale?** It lists your own sales from the last 30 minutes, newest first and already selected. Pick the customer's sale, or *Not with a sale*.
+
+**The report: Tools → 📶 WiFi Tokens With Purchases** (needs *View WiFi Reports*)
+- One row per token: when and by whom, the **purchase** (receipt number with a link to the receipt, total, items, customer), **how it was given** (complimentary package, with today's special, with a combo, loyalty reward, bought with the purchase), the **package** with its duration and device limit, the **WiFi network and access point** (R710 name and address), the **code**, and its **status** (not used yet, used, expired) with expiry and the connected device.
+- Totals at the top: tokens, complimentary, paid (with the WiFi money), and the purchases they came with.
+- Filters: this business or all businesses, dates (last 30 days to start), complimentary or paid, **Show** *Given with a purchase* or *All tokens given out*, package, access point. **⬇ PDF** and **⬇ CSV** download what is shown.
+
+**Older passes**: passes given before this report existed weren't saved with their sale. The report shows the same cashier's sale made within 5 minutes of the pass and marks it **matched by time**: a best guess, not a record. If there was no sale in that time it shows no purchase.

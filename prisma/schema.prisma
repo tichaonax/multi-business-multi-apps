@@ -243,6 +243,8 @@ model BusinessOrders {
   sample_offer_issued        SampleOffers?              @relation("SampleOfferIssuedOrder")
   sample_offer_redeemed      SampleOffers?              @relation("SampleOfferRedeemedOrder")
   sample_offer_substitutions SampleOfferSubstitutions[]
+  r710_token_sales           R710TokenSales[]
+  wifi_token_sales           WifiTokenSales[]
   order_cancellation         OrderCancellation?
   restaurant_credit_payment  RestaurantCreditPayments?
   vehicle_service_job        VehicleServiceJobs?
@@ -4732,6 +4734,8 @@ model WifiTokenSales {
   soldBy           String
   receiptPrinted   Boolean         @default(false)
   saleChannel      String          @default("DIRECT")
+  orderId          String?
+  order            BusinessOrders? @relation(fields: [orderId], references: [id], onDelete: SetNull)
   businesses       Businesses      @relation(fields: [businessId], references: [id], onDelete: Cascade)
   expense_accounts ExpenseAccounts @relation(fields: [expenseAccountId], references: [id])
   users            Users           @relation("WifiTokenSaleSeller", fields: [soldBy], references: [id])
@@ -4742,6 +4746,7 @@ model WifiTokenSales {
   @@index([expenseAccountId])
   @@index([soldBy])
   @@index([saleChannel])
+  @@index([orderId])
   @@map("wifi_token_sales")
 }
 
@@ -4936,6 +4941,8 @@ model R710TokenSales {
   receiptPrinted         Boolean         @default(false)
   ecocashFeeAmount       Decimal?        @map("ecocash_fee_amount") @db.Decimal(12, 2)
   ecocashTransactionCode String?         @map("ecocash_transaction_code") @db.VarChar(100)
+  orderId                String?
+  order                  BusinessOrders? @relation(fields: [orderId], references: [id], onDelete: SetNull)
   businesses             Businesses      @relation("R710TokenSaleToBusiness", fields: [businessId], references: [id], onDelete: Cascade)
   expense_accounts       ExpenseAccounts @relation("R710TokenSaleToExpenseAccount", fields: [expenseAccountId], references: [id])
   users                  Users           @relation("R710TokenSaleSeller", fields: [soldBy], references: [id])
@@ -4947,6 +4954,7 @@ model R710TokenSales {
   @@index([soldBy])
   @@index([saleChannel])
   @@index([soldAt])
+  @@index([orderId])
   @@map("r710_token_sales")
 }
 

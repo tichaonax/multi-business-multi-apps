@@ -136,6 +136,9 @@ export function R710SalesPanel({ embedded = false, onClose }: Props) {
   const [showReceiptPreview, setShowReceiptPreview] = useState(false)
   const [receiptPreviewData, setReceiptPreviewData] = useState<ReceiptData | null>(null)
   const [ecocashTxCode, setEcocashTxCode] = useState('')
+  // MBM-406: the sale a free pass is given with (the cashier's recent sales; '' = not with a sale)
+  const [recentOrders, setRecentOrders] = useState<{ id: string; orderNumber: string; total: number; createdAt: string; customer: string | null; items: string[] }[]>([])
+  const [forOrderId, setForOrderId] = useState('')
   const [saleHistory, setSaleHistory] = useState<SaleHistoryItem[]>([])
   const [historyOpen, setHistoryOpen] = useState(false)
   const [historyLoading, setHistoryLoading] = useState(false)
@@ -337,6 +340,19 @@ export function R710SalesPanel({ embedded = false, onClose }: Props) {
   const cartTotal = () => cart.reduce((sum, item) => sum + (parseFloat(item.salePrice) || 0) * item.quantity, 0)
 
   const cartIsEmpty = cart.length === 0
+  const cartHasFree = cart.some(item => !(parseFloat(item.salePrice) > 0))
+
+  // MBM-406: when a free pass is about to be given, list this cashier's sales from the last 30 minutes, newest selected
+  useEffect(() => {
+    if (!showPaymentModal || !cartHasFree || !currentBusinessId) return
+    let cancelled = false
+    setRecentOrders([]); setForOrderId('')
+    fetch(`/api/r710/recent-orders?businessId=${currentBusinessId}`)
+      .then(r => (r.ok ? r.json() : { data: [] }))
+      .then(j => { if (cancelled) return; const list = j.data || []; setRecentOrders(list); setForOrderId(list[0]?.id || '') })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [showPaymentModal, cartHasFree, currentBusinessId])
 
   // ── Checkout ──────────────────────────────────────────────────────────────
 
@@ -370,6 +386,7 @@ export function R710SalesPanel({ embedded = false, onClose }: Props) {
             saleAmount: salePrice,
             paymentMethod: salePrice > 0 ? paymentMethod : 'FREE',
             saleGroupId,
+            ...(salePrice > 0 || !forOrderId ? {} : { forOrderId }), // MBM-406
           }
           if (isEcocash && ecocashSummary) {
             body.ecocashFeeAmount = ecocashSummary.fee
@@ -1061,6 +1078,28 @@ export function R710SalesPanel({ embedded = false, onClose }: Props) {
                 </div>
               )
             })()}
+
+            {cartHasFree && (
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">🧾 Free WiFi given with which sale?</label>
+                <select
+                  value={forOrderId}
+                  onChange={e => setForOrderId(e.target.value)}
+                  disabled={processing}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white text-sm"
+                >
+                  {recentOrders.map(o => (
+                    <option key={o.id} value={o.id}>
+                      {new Date(o.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {o.orderNumber} · {formatCurrency(o.total)}{o.items.length ? ` · ${o.items.join(', ')}` : ''}{o.customer ? ` · ${o.customer}` : ''}
+                    </option>
+                  ))}
+                  <option value="">Not with a sale</option>
+                </select>
+                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                  {recentOrders.length ? 'Your sales from the last 30 minutes. It shows on the WiFi Tokens With Purchases report.' : 'You have no sales in the last 30 minutes.'}
+                </p>
+              </div>
+            )}
 
             {processing && (
               <div className="mb-4 flex items-center gap-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg p-3">

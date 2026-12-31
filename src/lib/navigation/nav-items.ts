@@ -340,6 +340,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'customers', section: 'tools', label: 'Customer Management', emoji: '👥', href: '/customers', activePath: '/customers$', show: c => c.can('canAccessCustomers') || c.can('canManageCustomers'), keywords: 'loyalty' },
   { id: 'customer-reports', section: 'tools', label: 'Customer Reports', emoji: '📊', href: '/customers/reports', show: c => c.can('canAccessCustomers') || c.can('canManageCustomers') },
   { id: 'customer-requests', section: 'tools', label: 'Customer Requests', emoji: '🙋', href: '/customer-requests', show: c => !!c.businessId, keywords: 'wish list items asked for out of stock demand' }, // MBM-405
+  { id: 'wifi-token-purchases', section: 'tools', label: 'WiFi Tokens With Purchases', emoji: '📶', href: '/wifi-token-purchases', show: c => !!c.businessId && anyOf(c, 'canViewWifiReports') && (c.flags.r710 || c.flags.esp32), keywords: 'wifi token complimentary free purchase order report access point r710 esp32' }, // MBM-406
   { id: 'laybys', section: 'tools', label: 'Layby Management', emoji: '🛍️', href: '/business/laybys', show: c => c.can('canManageLaybys'), keywords: 'lay-by layaway' },
   { id: 'projects', section: 'tools', label: 'Project Management', emoji: '📋', href: '/projects', show: c => anyOf(c, 'canViewProjects', 'canAccessPersonalFinance') },
   { id: 'team-chat', section: 'tools', label: 'Team Chat', emoji: '💬', href: '', action: 'teamChat', show: always, keywords: 'messages' },
