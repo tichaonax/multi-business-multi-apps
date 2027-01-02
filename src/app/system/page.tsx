@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { BackupJobStatus } from '@/components/system/backup-job-status'
 import type { MigrationStatus } from '@/lib/migration-status'
+import { SearchBox, matches } from '@/components/system/search-box' // MBM-409
 
 export const dynamic = 'force-dynamic'
 
@@ -29,6 +30,7 @@ export default function OrganizationsPage() {
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({ name: '', slug: '', adminName: '', adminEmail: '', adminUsername: '', adminPassword: '' })
   const [saving, setSaving] = useState(false)
+  const [q, setQ] = useState('') // MBM-409
   const [result, setResult] = useState<{ ok: boolean; text: string; steps?: string[] } | null>(null)
   const [everything, setEverything] = useState<{ jobs: { name: string; progressId: string }[]; skipped: string[] } | null>(null)
   // MBM-387: the button shows it's working until every job has finished; Download all once all are done
@@ -164,9 +166,10 @@ export default function OrganizationsPage() {
         </form>
       )}
 
-      {!orgs ? <p className="text-secondary">Loading…</p> : orgs.length === 0 ? <p className="text-secondary">No organizations yet.</p> : (
+      {!orgs ? <p className="text-secondary">Loading…</p> : orgs.length === 0 ? <p className="text-secondary">No organizations yet.</p> : (<>
+        <SearchBox value={q} onChange={setQ} placeholder="Search organizations: name, short code, database" shown={orgs.filter(o => matches(q, o.name, o.slug, o.databaseName, o.isActive ? '' : 'switched off')).length} total={orgs.length} />
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {orgs.map(o => (
+          {orgs.filter(o => matches(q, o.name, o.slug, o.databaseName, o.isActive ? '' : 'switched off')).map(o => (
             <Link key={o.id} href={`/system/organizations/${o.id}`} className="card p-4 hover:shadow-md transition-shadow block">
               <div className="flex items-center gap-2">
                 <span className="font-semibold text-primary">{o.name}</span>
@@ -178,7 +181,7 @@ export default function OrganizationsPage() {
             </Link>
           ))}
         </div>
-      )}
+      </>)}
     </div>
   )
 }

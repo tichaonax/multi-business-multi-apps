@@ -13,6 +13,7 @@ import { posAppLink } from '@/components/electron/update-required-gate'
 // MBM-387: window.prompt() does nothing in the POS app (Electron); the app's own dialog does
 import { usePrompt } from '@/components/ui/confirm-modal'
 import { UNSEALED_CONFIRMATION } from '@/lib/backup-seal-phrase' // MBM-388
+import { SearchBox, matches } from '@/components/system/search-box' // MBM-409
 
 const input = 'w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-800 text-primary'
 type Tab = 'businesses' | 'admins' | 'licences' | 'devices' | 'backups'
@@ -81,6 +82,7 @@ function Businesses({ base, report }: { base: string; report: Report }) {
   const [data, setData] = useState<{ businesses: any[]; allowedTypes: string[] } | null>(null)
   const [form, setForm] = useState({ name: '', type: '', address: '', phone: '', displayColor: '' })
   const [busy, setBusy] = useState(false)
+  const [q, setQ] = useState('') // MBM-409
   const load = useCallback(() => call(`${base}/businesses`).then(setData).catch(e => report(false, e.message)), [base, report])
   useEffect(() => { load() }, [load])
 
@@ -96,6 +98,7 @@ function Businesses({ base, report }: { base: string; report: Report }) {
   }
 
   if (!data) return <p className="text-secondary">Loading…</p>
+  const shown = data.businesses.filter(b => matches(q, b.isUmbrellaBusiness ? 'All umbrella' : b.name, b.type, b.shortName, b.isActive ? 'active' : 'inactive'))
   return (
     <div className="space-y-4">
       <form onSubmit={register} className="card p-4 grid sm:grid-cols-3 gap-3 items-end">
@@ -111,10 +114,11 @@ function Businesses({ base, report }: { base: string; report: Report }) {
         <label className="text-sm text-secondary">Phone<input className={input} value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} /></label>
         <button disabled={busy || !data.allowedTypes.length} className="btn-primary">{busy ? 'Registering…' : 'Register business'}</button>
       </form>
+      <SearchBox value={q} onChange={setQ} placeholder="Search businesses: name, type, short name, active" shown={shown.length} total={data.businesses.length} />
       <table className="w-full text-sm">
         <thead><tr className="text-left text-secondary"><th className="py-2">Business</th><th>Type</th><th>Short name</th><th>Status</th><th></th></tr></thead>
         <tbody>
-          {data.businesses.map(b => (
+          {shown.map(b => (
             <tr key={b.id} className="border-t border-gray-200 dark:border-gray-700">
               <td className="py-2 text-primary">{b.isUmbrellaBusiness ? 'All (umbrella)' : b.name}</td>
               <td className="text-secondary">{b.type}</td>
@@ -127,6 +131,7 @@ function Businesses({ base, report }: { base: string; report: Report }) {
           ))}
         </tbody>
       </table>
+      {q.trim() && !shown.length && <p className="text-sm text-secondary">No business matches “{q}”.</p>}
     </div>
   )
 }
@@ -135,6 +140,7 @@ function Admins({ base, report }: { base: string; report: Report }) {
   const [admins, setAdmins] = useState<any[] | null>(null)
   const [form, setForm] = useState({ name: '', email: '', username: '', password: '' })
   const [busy, setBusy] = useState(false)
+  const [q, setQ] = useState('') // MBM-409
   const ask = usePrompt()
   const load = useCallback(() => call(`${base}/admins`).then(d => setAdmins(d.admins)).catch(e => report(false, e.message)), [base, report])
   useEffect(() => { load() }, [load])
@@ -151,6 +157,8 @@ function Admins({ base, report }: { base: string; report: Report }) {
   }
 
   if (!admins) return <p className="text-secondary">Loading…</p>
+  const status = (a: any) => !a.isActive ? 'Inactive' : a.isSuspended ? 'Suspended' : a.passwordResetRequired ? 'Must change password' : 'Active'
+  const shown = admins.filter(a => matches(q, a.name, a.email, a.username, status(a)))
   return (
     <div className="space-y-4">
       <form onSubmit={create} className="card p-4 grid sm:grid-cols-4 gap-3 items-end">
@@ -160,26 +168,29 @@ function Admins({ base, report }: { base: string; report: Report }) {
         <label className="text-sm text-secondary">Temporary password<input className={input} type="password" autoComplete="new-password" minLength={8} value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} required /></label>
         <button disabled={busy} className="btn-primary sm:col-span-4 justify-self-start">{busy ? 'Adding…' : 'Add local admin'}</button>
       </form>
+      <SearchBox value={q} onChange={setQ} placeholder="Search admins: name, email, username, status" shown={shown.length} total={admins.length} />
       <table className="w-full text-sm">
         <thead><tr className="text-left text-secondary"><th className="py-2">Name</th><th>Email</th><th>Username</th><th>Status</th><th></th></tr></thead>
         <tbody>
-          {admins.map(a => (
+          {shown.map(a => (
             <tr key={a.id} className="border-t border-gray-200 dark:border-gray-700">
               <td className="py-2 text-primary">{a.name}</td>
               <td className="text-secondary">{a.email}</td>
               <td className="text-secondary">{a.username || '—'}</td>
-              <td className="text-secondary">{!a.isActive ? 'Inactive' : a.isSuspended ? 'Suspended' : a.passwordResetRequired ? 'Must change password' : 'Active'}</td>
+              <td className="text-secondary">{status(a)}</td>
               <td className="text-right"><button onClick={() => reset(a)} className="px-3 py-1 rounded text-sm border border-gray-300 dark:border-gray-600 text-primary">Reset password</button></td>
             </tr>
           ))}
         </tbody>
       </table>
+      {q.trim() && !shown.length && <p className="text-sm text-secondary">No admin matches “{q}”.</p>}
     </div>
   )
 }
 
 function Licences({ base, report }: { base: string; report: Report }) {
   const [data, setData] = useState<{ modules: any[]; graceDays: number } | null>(null)
+  const [q, setQ] = useState('') // MBM-409
   const ask = usePrompt()
   const load = useCallback(() => call(`${base}/licences`).then(setData).catch(e => report(false, e.message)), [base, report])
   useEffect(() => { load() }, [load])
@@ -202,11 +213,15 @@ function Licences({ base, report }: { base: string; report: Report }) {
   if (!data) return <p className="text-secondary">Loading…</p>
   const badge = (m: any) => m.state === 'ON' ? <span className="text-green-700 dark:text-green-400">On{m.licence?.status === 'TRIAL' ? ' (trial)' : ''}</span>
     : m.state === 'GRACE' ? <span className="text-amber-600">Grace until {when(m.graceEndsAt)}</span> : <span className="text-secondary">Off</span>
+  const stateWord = (m: any) => m.state === 'ON' ? (m.licence?.status === 'TRIAL' ? 'on trial' : 'on') : m.state === 'GRACE' ? 'grace suspended' : 'off'
+  const shown = data.modules.filter(m => matches(q, m.name, m.key, m.description, m.category === 'businessType' ? 'business type' : '', (m.businessTypes || []).join(' '), stateWord(m)))
   return (
+    <div className="space-y-4">
+    <SearchBox value={q} onChange={setQ} placeholder="Search licences: module, business type, on, off, trial" shown={shown.length} total={data.modules.length} />
     <table className="w-full text-sm">
       <thead><tr className="text-left text-secondary"><th className="py-2">Module</th><th>State</th><th>Until</th><th></th></tr></thead>
       <tbody>
-        {data.modules.map(m => (
+        {shown.map(m => (
           <tr key={m.key} className="border-t border-gray-200 dark:border-gray-700 align-top">
             <td className="py-2">
               <div className="text-primary">{m.name}{m.category === 'businessType' && <span className="text-xs text-secondary"> · business type</span>}</div>
@@ -224,6 +239,8 @@ function Licences({ base, report }: { base: string; report: Report }) {
         ))}
       </tbody>
     </table>
+    {q.trim() && !shown.length && <p className="text-sm text-secondary">No module matches “{q}”.</p>}
+    </div>
   )
 }
 
@@ -231,6 +248,7 @@ function Devices({ base, report, active }: { base: string; report: Report; activ
   const [data, setData] = useState<{ deviceTypes: string[]; codes: any[]; devices: any[] } | null>(null)
   const [deviceType, setDeviceType] = useState('POS_TILL')
   const [newCode, setNewCode] = useState<any>(null)
+  const [q, setQ] = useState('') // MBM-409
   const load = useCallback(() => call(`${base}/enrolment-codes`).then(setData).catch(e => report(false, e.message)), [base, report])
   useEffect(() => { load() }, [load])
 
@@ -243,6 +261,8 @@ function Devices({ base, report, active }: { base: string; report: Report; activ
     try { await call(`${base}/devices/${d.id}`, 'PATCH', { revoked: true }); report(true, `${d.name} revoked`); load() } catch (err: any) { report(false, err.message) }
   }
   if (!data) return <p className="text-secondary">Loading…</p>
+  const codes = data.codes.filter(c => matches(q, c.codePrefix, c.deviceType, c.createdBy, c.usedAt ? 'used' : 'unused'))
+  const devices = data.devices.filter(d => matches(q, d.name, d.deviceType, d.revokedAt ? 'revoked' : 'active'))
   return (
     <div className="space-y-4">
       <p className="text-sm text-secondary">A POS till enrols into this organization once with a one-time code: on the till, create the code here and click &quot;Open in the POS app on this PC&quot; (or type it in POS app → servers → edit → enrolment code). Needed once there are two or more organizations: the till then signs in, scans cards and shows the customer display for this organization. R710 and workstation agents need no code — their pairing already belongs to this organization.</p>
@@ -257,20 +277,21 @@ function Devices({ base, report, active }: { base: string; report: Report; activ
           {newCode && <a href={posAppLink(newCode.code)} className="btn-secondary text-sm" title="Use this on the till: the POS app opens with this server and the code filled in">Open in the POS app on this PC</a>}
         </div>
       )}
+      <SearchBox value={q} onChange={setQ} placeholder="Search codes and devices: name, type, status" shown={codes.length + devices.length} total={data.codes.length + data.devices.length} />
       <h3 className="font-semibold text-primary">Enrolment codes</h3>
       <table className="w-full text-sm">
         <thead><tr className="text-left text-secondary"><th className="py-2">Code</th><th>Device type</th><th>Created</th><th>Valid until</th><th>Used</th></tr></thead>
-        <tbody>{data.codes.map(c => (
+        <tbody>{codes.map(c => (
           <tr key={c.id} className="border-t border-gray-200 dark:border-gray-700">
             <td className="py-2 font-mono text-primary">{c.codePrefix}-…</td><td className="text-secondary">{c.deviceType}</td>
             <td className="text-secondary">{when(c.createdAt)} · {c.createdBy}</td><td className="text-secondary">{when(c.expiresAt)}</td><td className="text-secondary">{when(c.usedAt)}</td>
           </tr>))}</tbody>
       </table>
       <h3 className="font-semibold text-primary">Enrolled devices</h3>
-      {data.devices.length === 0 ? <p className="text-sm text-secondary">None yet.</p> : (
+      {devices.length === 0 ? <p className="text-sm text-secondary">{q.trim() && data.devices.length ? `No device matches “${q}”.` : 'None yet.'}</p> : (
         <table className="w-full text-sm">
           <thead><tr className="text-left text-secondary"><th className="py-2">Name</th><th>Type</th><th>Enrolled</th><th>Last seen</th><th>Status</th><th></th></tr></thead>
-          <tbody>{data.devices.map(d => (
+          <tbody>{devices.map(d => (
             <tr key={d.id} className="border-t border-gray-200 dark:border-gray-700">
               <td className="py-2 text-primary">{d.name}</td><td className="text-secondary">{d.deviceType}</td><td className="text-secondary">{when(d.enrolledAt)}</td>
               <td className="text-secondary">{when(d.lastSeenAt)}</td><td className="text-secondary">{d.revokedAt ? `Revoked ${when(d.revokedAt)}` : 'Active'}</td>
