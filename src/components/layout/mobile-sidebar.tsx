@@ -22,6 +22,7 @@ const businessTypeModules = [
   { type: 'vehicle_service', icon: '🛠️', name: 'Vehicle Service' },
   { type: 'retail', icon: '🏪', name: 'Retail' },
   { type: 'consulting', icon: '📊', name: 'Consulting' },
+  { type: 'home', icon: '🏠', name: 'Home' }, // MBM-408
 ]
 
 const getBusinessTypeIcon = (type: string): string => {

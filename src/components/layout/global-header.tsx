@@ -27,6 +27,7 @@ import { FarmCameraStrip } from '@/components/farm-cameras/farm-camera-strip'
 import { FarmAlertButton } from '@/components/farm-cameras/farm-alert-button'
 import { MyShortcutsMenu } from '@/components/shortcuts/my-shortcuts'
 import { PageSearch } from '@/components/layout/page-search' // MBM-382
+import { BackButton } from '@/components/layout/back-button' // MBM-407
 
 // MBM-377: a business name short enough for a phone header: the first word
 // (up to 8 letters) and the initials of the rest, e.g. "HXI Fashions" -> "HXI F",
@@ -241,7 +242,7 @@ export function GlobalHeader({ title, showBreadcrumb = true }: GlobalHeaderProps
       {
         href: businessType === 'vehicle_service' ? '/vehicle-service/jobs' : `/${businessType}`,
         icon: '🏠',
-        label: `${businessType.charAt(0).toUpperCase() + businessType.slice(1)} Home`
+        label: businessType === 'home' ? 'Home Stock' : `${businessType.charAt(0).toUpperCase() + businessType.slice(1)} Home` // MBM-408
       }
     ]
 
@@ -287,6 +288,13 @@ export function GlobalHeader({ title, showBreadcrumb = true }: GlobalHeaderProps
         { href: `/${businessType}/reports`, icon: '📊', label: 'Sales Reports', permissions: ['canViewWifiReports', 'canAccessFinancialData'] },
         { href: `/${businessType}/list`, icon: '📋', label: 'Services List' },
         { href: `/${businessType}/categories`, icon: '📂', label: 'Categories' }
+      ],
+      // MBM-408: household stock
+      home: [
+        { href: '/home/places', icon: '📍', label: 'Places' },
+        { href: '/home/expiring', icon: '💊', label: 'Expiring' },
+        { href: '/home/low-stock', icon: '📉', label: 'Low Stock' },
+        { href: '/home/history', icon: '📜', label: 'In & Out History' }
       ],
       vehicle_service: [
         { href: '/universal/pos', icon: '🚗', label: 'POS System' },
@@ -546,6 +554,8 @@ export function GlobalHeader({ title, showBreadcrumb = true }: GlobalHeaderProps
                   )}
                 </button>
               )}
+              {/* MBM-407: Back button on every page */}
+              {session?.user && <BackButton />}
             </div>
             <Link href="/dashboard" className="hidden sm:flex items-center space-x-2 shrink-0">
               {brandLogoId ? (

@@ -26,7 +26,7 @@ export interface DefaultPageOption {
 // Verified against src/app/ — business types with a real page at each path.
 // Anything NOT in these sets falls back to a universal/generic equivalent
 // instead of a type-specific path that doesn't exist.
-const HAS_OWN_HOME = new Set(['restaurant', 'grocery', 'clothing', 'hardware', 'construction', 'services'])
+const HAS_OWN_HOME = new Set(['restaurant', 'grocery', 'clothing', 'hardware', 'construction', 'services', 'home'])
 const HAS_OWN_POS = new Set(['restaurant', 'grocery', 'clothing', 'hardware', 'retail'])
 const HAS_OWN_REPORTS = new Set(['restaurant', 'grocery', 'clothing', 'hardware', 'retail'])
 const HAS_OWN_INVENTORY = new Set(['restaurant', 'grocery', 'clothing', 'hardware'])
@@ -51,6 +51,15 @@ export function getDefaultPageOptions(businessType: string): DefaultPageOption[]
       { value: 'contractors', label: 'Contractors', icon: '🔧', path: '/vehicle-service/contractors' },
       { value: 'parts-requests', label: 'Parts Requests', icon: '📦', path: '/vehicle-service/parts-requests' },
       { value: 'labour-rates', label: 'Labour Rates', icon: '💵', path: '/vehicle-service/labour-rates' },
+    ]
+  }
+
+  // MBM-408: a Home business keeps household stock only (no POS, no sales)
+  if (businessType === 'home') {
+    return [
+      { value: 'home', label: 'Home Stock', icon: '🏠', path: '/home' },
+      { value: 'places', label: 'Places', icon: '📍', path: '/home/places' },
+      { value: 'expiring', label: 'Expiring', icon: '💊', path: '/home/expiring' },
     ]
   }
 

@@ -306,6 +306,7 @@
 91. [Sales Balance and Payments From the Cash Drawer](#91--sales-balance-and-payments-from-the-cash-drawer)
 92. [Customer Requests (Items Customers Ask For)](#92--customer-requests-items-customers-ask-for)
 93. [WiFi Tokens With Purchases](#93--wifi-tokens-with-purchases)
+94. [Home Stock: What You Keep at Home and Where](#94--home-stock-what-you-keep-at-home-and-where)
 
 ---
 
@@ -16214,6 +16215,8 @@ Each report:
 - **Can't find a page?** Then you don't have access to it in this business. Switch business, or ask your manager.
 - The side menu (desktop and phone) and this search use the same list of pages, so they always match.
 
+**← Back button:** every page has a **← Back** button at the top left of the top bar (on a phone just **←**, next to the menu). It takes you to the page you were on before. If there is no earlier page (you opened the page directly, from a bookmark or in a new tab), it takes you to the dashboard. It isn't shown on the dashboard itself.
+
 ## 90. 📒 Entering Expenses From the Paper Book
 
 When expenses were written in a book instead of the system, the business's cash and account balances look higher than they really are. Enter every book expense once, with the date written in the book, so the numbers become correct. Do this **for each business separately**.
@@ -16303,3 +16306,31 @@ A report of every WiFi token given out, next to the purchase it came with: usefu
 - Filters: this business or all businesses, dates (last 30 days to start), complimentary or paid, **Show** *Given with a purchase* or *All tokens given out*, package, access point. **⬇ PDF** and **⬇ CSV** download what is shown.
 
 **Older passes**: passes given before this report existed weren't saved with their sale. The report shows the same cashier's sale made within 5 minutes of the pass and marks it **matched by time**: a best guess, not a record. If there was no sale in that time it shows no purchase.
+
+## 94. 🏠 Home Stock: What You Keep at Home and Where
+
+For the things you keep at home (medicine, tools and equipment, electronics like printers, laptops and phones, auto parts, household supplies): how many you have, **where each is stored**, what was taken out and by whom, and which medicine is expiring.
+
+**Set up (once)**: the system administrator registers a business of type **🏠 Home / Household** for you (the organization needs the *Home / Household* licence). Switch to it in the business menu at the top. It shows only the Home pages: no POS, no prices or sales.
+
+**📍 Places**: where things are kept. Put places inside places, e.g. *House › Bathroom › Medicine cabinet* or *Garage › Shelf 2 › Blue box*. Add the big ones first, then **＋ Inside** for the rooms, shelves and boxes. Each place shows how many items are in it and in the places inside it. A place can only be removed when it is empty.
+- **🏷️ Labels**: tick places and click **Print labels** for an A4 sheet (8 per page). Each label has the place name, its path and a QR code. Stick it on the shelf or box; scanning it with a phone opens **what's in this place**.
+
+**🏠 Home Stock** (the main page):
+- **🔍 Where is…**: type a name, model, serial number, category or place (*drill*, *panado*, *garage*). When only a few things match, it shows each one's place in large text.
+- **＋ Add item**: name, category (Medicine, Tools & Equipment, Electronics, Auto Parts, Household Supplies, Other, or add your own), unit (pcs, bottle, tablet, box…), how many you have now, **where it is kept** (pick a place or add one right there), *Warn me when down to* (for low stock), **value of one** (optional: leave it blank if you don't know), make/model and serial number (electronics, tools, auto parts), notes, and for medicine the **expiry date**. Then add **photos** on the item's page.
+- Filter by category, place, or *Running low* / *Expired or expiring*. The cards show how many items, how many are running low or expiring, and their total value (items with no value are counted as unknown, not $0).
+
+**An item's page**: where it is kept (click the place to see everything else there), how many, its value, photos, expiry dates and its full in-and-out history.
+- **➖ Take out**: how many, who took it, what for (e.g. *headache*, *fixing the gate*, *lent to a neighbour*). You can't take out more than there is. For medicine, the batch that expires first is used first.
+- **↩️ Put back**: a borrowed tool comes back.
+- **➕ Add stock** (with the expiry date for medicine), **📍 Move** (stored somewhere else: shown in the history with from and to), **🔢 Count** (set the number to what is really there), **🗑️ Throw away**, **✏️ Edit**, **Remove** (the history is kept).
+- **Photos**: **📷 Add photo** (take or upload one and crop it, the same as for shop items), **＋ More photos**, choose the **Main** one, **Remove**.
+
+**💊 Expiring**: medicine (and anything with an expiry date) that has **expired** (red) or expires within 7 days, 30 days, 3 or 6 months (amber), with where it is kept. **🗑️ Throw away** removes an expired batch.
+
+**📉 Low Stock**: items at or below their *Warn me when down to* level, with **➕ Add stock**. When something drops to its level, the household's members get a notification.
+
+**📜 In & Out History**: everything added, taken out, put back, thrown away, counted or moved, by date, type, item or person. **⬇️ CSV** downloads it.
+
+**Who can do what**: everyone in the Home business can look, search, **take out** and **put back**. Adding items and stock, moving, counting, throwing away, editing, photos and places need **Manage Inventory**.

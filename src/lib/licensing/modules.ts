@@ -37,6 +37,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'retail', name: 'Retail', category: 'businessType', businessTypes: ['retail', 'other'], description: 'General retail businesses' },
   { key: 'services', name: 'Services and consulting', category: 'businessType', businessTypes: ['services', 'consulting'], description: 'Service and consulting businesses' },
   { key: 'construction', name: 'Construction', category: 'businessType', businessTypes: ['construction'], description: 'Projects, stages, contractors, project types' },
+  { key: 'home', name: 'Home / Household', category: 'businessType', businessTypes: ['home'], description: 'Household stock: where things are stored, taking out for use, medicine expiry, place labels' }, // MBM-408
   { key: 'vehicles', name: 'Vehicles (fleet)', category: 'businessType', businessTypes: ['vehicles'], description: 'Fleet, drivers, licences, maintenance, trips' },
   { key: 'vehicleService', name: 'Vehicle service (workshop)', category: 'feature', description: 'Workshop jobs, parts, service contractors and payouts' },
   { key: 'chickenRun', name: 'Farm: Chicken Run', category: 'feature', description: 'Batches, feed, medication, weights, mortality, livestock purchases' },
@@ -125,6 +126,7 @@ export const PATH_RULES: [string, string][] = [
   ['/contractors', 'construction'], ['/api/contractors', 'construction'], ['/api/contractor-categories', 'construction'], ['/api/admin/contractors', 'construction'], ['/admin/contractors', 'construction'],
   ['/vehicles', 'vehicles'], ['/api/vehicles', 'vehicles'], ['/driver', 'vehicles'], ['/api/driver', 'vehicles'], ['/api/driver-license-templates', 'vehicles'], ['/api/admin/drivers', 'vehicles'],
   ['/vehicle-service', 'vehicleService'], ['/api/vehicle-service', 'vehicleService'],
+  ['/home', 'home'], ['/api/home-stock', 'home'], // MBM-408
   ['/chicken-run', 'chickenRun'], ['/api/chicken-run', 'chickenRun'], ['/api/livestock-purchase', 'chickenRun'],
   // ── features ──
   ['/inventory', 'inventory'], ['/api/inventory', 'inventory'], ['/business/inventory-categories', 'inventory'], ['/expiry', 'inventory'], ['/api/expiry', 'inventory'],

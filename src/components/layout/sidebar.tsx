@@ -46,6 +46,7 @@ const businessTypeModules = [
   { type: 'retail', icon: '🏪', name: 'Retail' },
   { type: 'consulting', icon: '📊', name: 'Consulting' },
   { type: 'vehicle_service', icon: '🚗', name: 'Vehicle Service' },
+  { type: 'home', icon: '🏠', name: 'Home' }, // MBM-408
 ]
 
 // Helper function to get icon for any business type
@@ -182,7 +183,7 @@ export function Sidebar() {
   // Helper function to group businesses by type - DYNAMIC with "Other" category
   const groupBusinessesByType = (businessList: Business[]) => {
     // Define which types get their own labeled group in the sidebar
-    const primaryTypes = ['restaurant', 'grocery', 'clothing', 'hardware', 'construction', 'services', 'retail', 'consulting']
+    const primaryTypes = ['restaurant', 'grocery', 'clothing', 'hardware', 'construction', 'services', 'retail', 'consulting', 'home'] // MBM-408: home
 
     // Get all unique business types from actual businesses
     const uniqueTypes = Array.from(new Set(businessList.map((b: Business) => b.type)))

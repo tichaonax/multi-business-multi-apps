@@ -81,7 +81,9 @@ const isType = (...types: string[]) => (c: NavCtx) => !!c.type && types.includes
 const and = (...fs: ((c: NavCtx) => boolean)[]) => (c: NavCtx) => fs.every(f => f(c))
 const always = () => true
 
-const OWN_BLOCK_TYPES = ['restaurant', 'grocery', 'clothing', 'hardware', 'services', 'vehicle_service']
+const OWN_BLOCK_TYPES = ['restaurant', 'grocery', 'clothing', 'hardware', 'services', 'vehicle_service', 'home']
+/** MBM-408: shop-only pages (selling, POS stock reports, EOD) are left out of a Home business */
+const notHome = (c: NavCtx) => c.type !== 'home'
 
 export const NAV_SECTIONS: NavSectionDef[] = [
   { id: 'business', title: c => c.business?.name || 'Business', show: c => !!c.business },
@@ -232,6 +234,13 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'svc-suppliers', section: 'business', label: 'Suppliers', emoji: '🤝', href: '/services/suppliers', show: and(isType('services'), services) },
   ...wifiLinks('services'),
 
+  // ── Home / Household (MBM-408) ──
+  { id: 'home-stock', section: 'business', label: 'Home Stock', emoji: '🏠', href: '/home', activePath: '/home$', show: isType('home'), keywords: 'household items medicine tools electronics where stored find' },
+  { id: 'home-places', section: 'business', label: 'Places', emoji: '📍', href: '/home/places', show: isType('home'), keywords: 'where stored shelf box room labels' },
+  { id: 'home-expiring', section: 'business', label: 'Expiring', emoji: '💊', href: '/home/expiring', show: isType('home'), keywords: 'medicine expiry expired' },
+  { id: 'home-low', section: 'business', label: 'Low Stock', emoji: '📉', href: '/home/low-stock', show: isType('home'), keywords: 'running out' },
+  { id: 'home-history', section: 'business', label: 'In & Out History', emoji: '📜', href: '/home/history', show: isType('home'), keywords: 'taken out used' },
+
   // ── Other business types (retail, consulting, construction, ...) ──
   { id: 'con-dashboard', section: 'business', label: 'Construction Dashboard', emoji: '🏗️', href: '/construction', activePath: '/construction$', show: isType('construction'), keywords: 'projects' },
   { id: 'other-dashboard', section: 'business', label: 'Dashboard', emoji: '📊', href: '/dashboard', show: c => !!c.type && !OWN_BLOCK_TYPES.includes(c.type) },
@@ -243,18 +252,18 @@ export const NAV_ITEMS: NavItem[] = [
 
   // ── Any business ──
   { id: 'coupons', section: 'business', label: 'Coupon Management', emoji: '🏷️', href: c => `/${c.type}/coupons`, show: c => !!c.business?.couponsEnabled && isType('clothing', 'grocery', 'restaurant')(c) && anyOf(c, 'canManageCoupons'), keywords: 'discount voucher' },
-  { id: 'promos', section: 'business', label: 'Customer Promos', emoji: '🎁', href: c => `/universal/promos?businessId=${c.businessId}`, activePath: '/universal/promos', show: c => !!c.business?.promosEnabled && !!c.businessId && anyOf(c, 'canManageCoupons'), keywords: 'campaign promotion' },
-  { id: 'custom-bulk', section: 'business', label: 'Custom Bulk Products', emoji: '📦', href: '/inventory/custom-bulk', show: c => anyOf(c, 'canManageInventory') },
-  { id: 'pricing-exceptions', section: 'business', label: 'Pricing & Value Exceptions', emoji: '⚠️', href: '/inventory/reports/pricing-exceptions', show: c => anyOf(c, 'canManageInventory', 'canAccessFinancialData'), keywords: 'missing cost price' },
-  { id: 'inventory-value', section: 'business', label: 'Inventory Value', emoji: '💰', href: '/inventory/reports/inventory-value', show: c => anyOf(c, 'canManageInventory', 'canAccessFinancialData'), keywords: 'stock worth' },
-  { id: 'product-performance', section: 'business', label: 'Product Performance', emoji: '📈', href: '/inventory/reports/performance', show: c => anyOf(c, 'canManageInventory', 'canAccessFinancialData'), keywords: 'best sellers' },
-  { id: 'poor-performers', section: 'business', label: 'Poor-Performing Stock', emoji: '📉', href: '/inventory/reports/poor-performers', show: c => anyOf(c, 'canManageInventory', 'canAccessFinancialData'), keywords: 'slow moving' },
-  { id: 'expiry', section: 'business', label: 'Expiry Management', emoji: '🗓️', href: '/expiry', show: c => anyOf(c, 'canViewStockAlerts', 'canManageExpiryActions'), keywords: 'expired expiring' },
-  { id: 'eod-submit', section: 'business', label: 'Submit EOD Report', emoji: '📤', href: '/eod/submit', show: c => eodRequired(c) && (c.business?.role === 'salesperson' || (c.business?.role === 'grocery-associate' && c.type === 'grocery')), keywords: 'end of day' },
-  { id: 'eod-history', section: 'business', label: 'My EOD History', emoji: '📋', href: '/eod/history', show: c => eodRequired(c) && (c.business?.role === 'salesperson' || (c.business?.role === 'grocery-associate' && c.type === 'grocery')), keywords: 'end of day' },
-  { id: 'eod-manager', section: 'business', label: 'Staff EOD Status', emoji: '📋', href: '/eod/manager', show: c => anyOf(c, 'canCloseBooks') && eodRequired(c), keywords: 'end of day salesperson' },
-  { id: 'eod-discrepancy', section: 'business', label: 'EOD Discrepancy', emoji: '📊', href: '/reports/eod-discrepancy', show: c => anyOf(c, 'canCloseBooks', 'canAccessFinancialData') && eodRequired(c), keywords: 'end of day' },
-  { id: 'sp-shortfall', section: 'business', label: 'SP Shortfall', emoji: '📉', href: '/reports/salesperson-shortfall', show: c => anyOf(c, 'canCloseBooks', 'canAccessFinancialData') && eodRequired(c), keywords: 'salesperson short' },
+  { id: 'promos', section: 'business', label: 'Customer Promos', emoji: '🎁', href: c => `/universal/promos?businessId=${c.businessId}`, activePath: '/universal/promos', show: and(notHome, c => !!c.business?.promosEnabled && !!c.businessId && anyOf(c, 'canManageCoupons')), keywords: 'campaign promotion' },
+  { id: 'custom-bulk', section: 'business', label: 'Custom Bulk Products', emoji: '📦', href: '/inventory/custom-bulk', show: and(notHome, c => anyOf(c, 'canManageInventory')) },
+  { id: 'pricing-exceptions', section: 'business', label: 'Pricing & Value Exceptions', emoji: '⚠️', href: '/inventory/reports/pricing-exceptions', show: and(notHome, c => anyOf(c, 'canManageInventory', 'canAccessFinancialData')), keywords: 'missing cost price' },
+  { id: 'inventory-value', section: 'business', label: 'Inventory Value', emoji: '💰', href: '/inventory/reports/inventory-value', show: and(notHome, c => anyOf(c, 'canManageInventory', 'canAccessFinancialData')), keywords: 'stock worth' },
+  { id: 'product-performance', section: 'business', label: 'Product Performance', emoji: '📈', href: '/inventory/reports/performance', show: and(notHome, c => anyOf(c, 'canManageInventory', 'canAccessFinancialData')), keywords: 'best sellers' },
+  { id: 'poor-performers', section: 'business', label: 'Poor-Performing Stock', emoji: '📉', href: '/inventory/reports/poor-performers', show: and(notHome, c => anyOf(c, 'canManageInventory', 'canAccessFinancialData')), keywords: 'slow moving' },
+  { id: 'expiry', section: 'business', label: 'Expiry Management', emoji: '🗓️', href: '/expiry', show: and(notHome, c => anyOf(c, 'canViewStockAlerts', 'canManageExpiryActions')), keywords: 'expired expiring' },
+  { id: 'eod-submit', section: 'business', label: 'Submit EOD Report', emoji: '📤', href: '/eod/submit', show: and(notHome, c => eodRequired(c) && (c.business?.role === 'salesperson' || (c.business?.role === 'grocery-associate' && c.type === 'grocery'))), keywords: 'end of day' },
+  { id: 'eod-history', section: 'business', label: 'My EOD History', emoji: '📋', href: '/eod/history', show: and(notHome, c => eodRequired(c) && (c.business?.role === 'salesperson' || (c.business?.role === 'grocery-associate' && c.type === 'grocery'))), keywords: 'end of day' },
+  { id: 'eod-manager', section: 'business', label: 'Staff EOD Status', emoji: '📋', href: '/eod/manager', show: and(notHome, c => anyOf(c, 'canCloseBooks') && eodRequired(c)), keywords: 'end of day salesperson' },
+  { id: 'eod-discrepancy', section: 'business', label: 'EOD Discrepancy', emoji: '📊', href: '/reports/eod-discrepancy', show: and(notHome, c => anyOf(c, 'canCloseBooks', 'canAccessFinancialData') && eodRequired(c)), keywords: 'end of day' },
+  { id: 'sp-shortfall', section: 'business', label: 'SP Shortfall', emoji: '📉', href: '/reports/salesperson-shortfall', show: and(notHome, c => anyOf(c, 'canCloseBooks', 'canAccessFinancialData') && eodRequired(c)), keywords: 'salesperson short' },
   { id: 'petty-cash', section: 'business', label: 'Petty Cash', emoji: '💵', href: '/petty-cash', show: c => c.flags.pettyCashApprove || c.flags.pettyCashRequest, badge: 'pettyCash' },
   { id: 'chicken-run', section: 'business', label: 'Chicken Run', emoji: '🐔', href: '/chicken-run', activePath: '/chicken-run$', show: c => c.can('canManageChickenRun'), keywords: 'poultry broilers' },
   { id: 'chicken-run-dashboard', section: 'business', label: 'Dashboard', emoji: '📊', href: '/chicken-run', activePath: '/chicken-run$', level: 1, onlyUnder: '/chicken-run', show: c => c.can('canManageChickenRun') },

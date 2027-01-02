@@ -63,11 +63,13 @@ const BUSINESS_TYPES = [
   'retail',
   'services',
   'vehicle_service',
+  'home', // MBM-408
   'other'
 ]
 
 const BUSINESS_TYPE_LABELS: Record<string, string> = {
   vehicle_service: 'Vehicle Repair & Service',
+  home: 'Home / Household', // MBM-408
 }
 
 const ECOCASH_DEFAULT_FEES: Record<string, string> = {
